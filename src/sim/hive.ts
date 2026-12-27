@@ -2,7 +2,7 @@
 import { LEVELS } from './levels';
 import { clamp, wrap, yawTo } from './math';
 import { T } from './tuning';
-import type { Bee, HiveDoor, HiveView, Input } from './types';
+import type { Bee, HiveDoor, HiveSpot, HiveView, Input } from './types';
 
 export class Hive implements HiveView {
   readonly radius = 17; readonly height = 13;
@@ -10,6 +10,8 @@ export class Hive implements HiveView {
   bee: Bee;
   doors: HiveDoor[] = [];
   readonly crowned: boolean;
+  /** On both sides of the throne. */
+  readonly spots: readonly HiveSpot[] = ([['mirror', -1], ['statue', 1]] as const).map(([kind, q]) => { const x = q * 6.2, z = -8.6; return { kind, x, y: 0, z, yaw: yawTo(-x, -z) }; });
   /** `next` is the door that the bee looks at when it comes in. */
   constructor(readonly finished: number, isOpen: (n: number) => boolean, endlessOpen: boolean) {
     this.crowned = finished >= LEVELS.length;
@@ -23,6 +25,8 @@ export class Hive implements HiveView {
     this.bee = { x: 0, y: 2.2, z: 0, yaw: yawTo(next.x, next.z), pitch: 0, vx: 0, vy: 0, vz: 0, grounded: false, flying: true, hearts: 3, honey: 0, safe: 0, blind: 0, fast: 0, stung: 9, held: null };
   }
   get next(): HiveDoor { return this.doors.find((d) => d.open && !d.done && d.n > 0) ?? this.doors.at(-1)!; }
+  /** The mirror or the statue, if the bee is close to it. */
+  get near(): HiveSpot | null { return this.spots.find((s) => Math.hypot(s.x - this.bee.x, s.z - this.bee.z) < 5) ?? null; }
   /** Moves the bee. Returns the number of the door that it flies into, or null. */
   step(dt: number, i: Input): number | null {
     const b = this.bee;
@@ -39,6 +43,7 @@ export class Hive implements HiveView {
     let into: number | null = null;
     for (const d of this.doors) if (d.open && Math.hypot(d.x - b.x, d.z - b.z) < 2.6 && b.y < 4.5 && b.vx * (d.x - b.x) + b.vz * (d.z - b.z) > 2) into = d.n;
     if (r > max) { b.x *= max / r; b.z *= max / r; }
+    for (const s of this.spots) { const d = Math.hypot(b.x - s.x, b.z - s.z), own = 2.3; if (d < own && d > 0.001 && b.y < 5) { b.x = s.x + ((b.x - s.x) / d) * own; b.z = s.z + ((b.z - s.z) / d) * own; } }
     return into;
   }
 }
