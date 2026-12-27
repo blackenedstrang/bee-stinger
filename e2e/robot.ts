@@ -38,7 +38,9 @@ export class Touches {
     if (w.sticky) add(4, 'btn-sticky');
     const stick = Math.abs(w.x) > 0.1 || Math.abs(w.y) > 0.1 || (this.down.has(1) && buttons.length > 0);
     const at = c.stick!;
-    const thumb: T = { id: 1, x: Math.round(at.x + w.x * 66), y: Math.round(at.y + w.y * 66) };
+    // The middle of the stick follows a thumb that leaves the circle, so the thumb stays inside of it.
+    const k = 66 / Math.max(1, Math.hypot(w.x, w.y));
+    const thumb: T = { id: 1, x: Math.round(at.x + w.x * k), y: Math.round(at.y + w.y * k) };
     const all = stick ? [thumb, ...buttons] : buttons;
     const key = JSON.stringify(all);
     if (key === this.last) return;
@@ -76,7 +78,6 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   const touch = await Touches.on(page);
   let i = 0, best = 0, bestAt = 0, deaths = 0, wasGone = false, jumpFrom = 0, waitFrom = 0, tap = 0, stickyAt = 0, boxAt = 0, pushOf = -1, pushDir = 1, foeFrom = 0, foeSkip = 0, foesLeft = 0;
   let last: State | null = null, hearts = 3, sayAt = 0;
-  const prof = [0, 0, 0];
   let off = false, batFrom = 0, batSkip = 0, real = 30, lastTick = performance.now();
   const limit = o.limitMs ?? 600_000;
   try {
@@ -85,7 +86,6 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       // On a busy computer the robot thinks slowly. Then the game runs slower too, so that the robot looks at it at least every 45 ms of game time.
       if (o.speed) { real += (Math.min(400, t0 - lastTick) - real) * 0.1; lastTick = t0; }
       const s = (await read(page, o.speed ? clamp(45 / real, 0.25, o.speed) : undefined)) as State | null;
-      const t1 = performance.now();
       if (!s || s.ended) break;
       last = s;
       const b = s.bee as State['bee'];
@@ -266,10 +266,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       if (tap > 0) { w.sting = tap === 2 || tap === 3; if (tap === 12) w.sticky = true; tap = tap === 2 ? 1 : tap === 3 ? 2 : tap === 12 ? 11 : tap === 11 ? 1 : 0; }
       if (i > best || s.fighting) { best = Math.max(best, i); bestAt = s.now; }
       if (s.now - bestAt > 9000 && !s.fighting && !s.beeGone) { bestAt = s.now - 4000; best = 0; const was = i; i = relocate(route, s, i); if (o.log) console.log(`  stuck? waypoint ${was} -> ${i}`, Math.round(b.x), Math.round(b.y), JSON.stringify(route[i])); }
-      const t2 = performance.now();
       await touch.send(w);
-      prof[0]! += t1 - t0; prof[1]! += t2 - t1; prof[2]! += performance.now() - t2;
-      if (o.log && tick % 1000 === 999) { console.log('prof read think send', prof.map((k) => (k / 1000).toFixed(1)).join(' ')); prof.fill(0); }
       if (!s.canFly || s.frozen || s.beeGone) await page.waitForTimeout(8);
     }
   } finally {
