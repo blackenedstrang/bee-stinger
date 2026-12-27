@@ -12,14 +12,15 @@ export function addLights(to: THREE.Object3D): void {
   to.add(sun);
 }
 
-/** The picture of one thing as a data URL. `turn` and `lean` turn the camera around it. */
-export function picture(renderer: THREE.WebGLRenderer, thing: THREE.Object3D, turn = 0.5, lean = 0.25, px = 160): string {
+/** The picture of one thing as a data URL. `turn` and `lean` turn the camera around it. With `frame`, all things have the same scale, and their origin is at the same place. */
+export function picture(renderer: THREE.WebGLRenderer, thing: THREE.Object3D, turn = 0.5, lean = 0.25, px = 160, frame?: { y: number; tall: number }): string {
   if (!scene.children.length) addLights(scene);
   if (target?.width !== px) { target?.dispose(); target = new THREE.WebGLRenderTarget(px, px, { samples: 4, colorSpace: THREE.SRGBColorSpace }); }
   scene.add(thing);
   thing.updateMatrixWorld(true);
   box.setFromObject(thing).getCenter(mid); box.getSize(size);
-  const far = (Math.max(size.y, Math.hypot(size.x, size.z) * 0.92) / 2 / Math.tan((12 * Math.PI) / 180)) * 1.08;
+  if (frame) mid.set(0, frame.y, 0);
+  const far = ((frame?.tall ?? Math.max(size.y, Math.hypot(size.x, size.z) * 0.92)) / 2 / Math.tan((12 * Math.PI) / 180)) * 1.08;
   camera.position.set(mid.x + Math.sin(turn) * Math.cos(lean) * far, mid.y + Math.sin(lean) * far, mid.z + Math.cos(turn) * Math.cos(lean) * far);
   camera.lookAt(mid);
   const alpha = renderer.getClearAlpha();

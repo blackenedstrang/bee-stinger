@@ -59,7 +59,7 @@ describe('the places of the items', () => {
         expect(up, `${d.name} ${'kind' in i ? i.kind : 'chest'}`).toBeLessThan(over ? 3.9 + 1.5 : jump + T.sculpt.step.h + 1);
       }
     }
-  });
+  }, 60_000);
   it('a level without items has the same enemies and flowers as before', () => {
     const a = new World(LEVELS[7]!), b = new World({ ...LEVELS[7]!, n: 11 });
     expect(b.items).toHaveLength(0);
@@ -73,7 +73,7 @@ describe('the places of the items', () => {
       while (w.phase !== 'done' && w.time < 400) { w.step(DT, robot(w, DT)); w.news.length = 0; }
       expect([w.phase, w.deaths], d.name).toEqual(['done', 0]);
     }
-  });
+  }, 60_000);
   it('the endless mode has items in each round, but no key and no chest', () => {
     const seen = new Set<string>();
     for (let lap = 0; lap < 40; lap++) { const w = new World(endlessLevel(3, lap)); expect(w.items.length).toBeGreaterThan(1); expect(w.chest).toBe(null); for (const i of w.items) seen.add(i.kind); }

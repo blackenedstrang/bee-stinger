@@ -49,5 +49,8 @@
 @keyframes glow { from { opacity: 0.55; } }
 
 /* ---------- the hat on the bee of the pages ---------- */
-.flying .worn { position: absolute; z-index: 1; }
+.flying .worn { position: absolute; z-index: 1; width: 105%; max-width: none; left: 22%; top: -64%; transform-origin: 50% 75%; rotate: 6deg; pointer-events: none; }
+.hero-bee .worn { left: 17%; top: -68%; }
+.pause-bee:has(.worn) { margin-top: 34px; }
+.hero-bee:has(.worn) { margin-top: 56px; }
 @media (prefers-reduced-motion: reduce) { .power, .aura { animation: none !important; } }

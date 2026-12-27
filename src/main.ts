@@ -124,7 +124,7 @@ async function main(): Promise<void> {
     // The level stands still until all materials are ready, so that nothing stutters in the first fight.
     loading = true;
     const mine = world;
-    void stage.warmUp().then(() => { if (world === mine) loading = false; });
+    void stage.warmUp().then(() => { corners.warmUp(); if (world === mine) loading = false; });
   }
   async function won(w: World): Promise<void> {
     paused = true;

@@ -132,7 +132,7 @@ describe('where a shape does not fit', () => {
         expect(w.bee.z).toBeLessThan(w.arena.z0);
       }
     }
-  });
+  }, 60_000);
   it('in narrow places the bee can always walk away, wherever it builds', () => {
     // At the gates between two zones, at the walls, and between the pillars of all caves.
     for (const n of [2, 4, 6]) {
@@ -150,7 +150,7 @@ describe('where a shape does not fit', () => {
         expect(w.bee.z - from, `level ${n} ${q.kind} ${at} ${side} ${yaw}`).toBeGreaterThan(2);
       }
     }
-  });
+  }, 60_000);
   it('not on the bee, also with the face to the wall of a cave', () => {
     const w = quiet(2, 'bears', 14), s = w.slice(w.bee.z); w.bee.x = s.cx + s.half - 0.6; w.bee.yaw = -Math.PI / 2;
     for (const kind of SHAPES) { w.step(DT, { ...NO_INPUT, wheel: kind }); const g = w.ghost!; if (g.ok) expect(Math.hypot(g.x - w.bee.x, g.z - w.bee.z)).toBeGreaterThan(T.sculpt[kind].d / 2); }

@@ -5,7 +5,7 @@ import type { SaveStore } from './core/save';
 import { Statue } from './core/statue';
 import type { Ui } from './ui';
 import { hatsPage, statuePage } from './ui/corners';
-import { setCamera } from './ui/pictures';
+import { picture as photo, setCamera } from './ui/pictures';
 import { Extras } from './view/extras';
 import { HAT_NAMES, makeHat } from './view/models/hats';
 import { makeBox } from './view/props';
@@ -20,6 +20,8 @@ import type { ItemKind, ShapeKind } from './sim/types';
 function shoot(renderer: THREE.WebGLRenderer, key: string): string {
   const [what, name] = key.split('-') as [string, string];
   if (what === 'hat') { const hat = makeHat(Number(name)); return hat ? picture(renderer, hat, Math.PI - 0.35, 0.15) : ''; }
+  // The hat for the drawn bee of the pages: the brim is always at three quarters of the height.
+  if (what === 'worn') { const hat = makeHat(Number(name)); return hat ? picture(renderer, hat, Math.PI + 0.45, 0.12, 256, { y: 0.3, tall: 1.11 }) : ''; }
   if (what === 'item') { const p = makeItem(name as ItemKind); p.set({ time: name === 'whistle' ? 0.55 : 0, got: -1 }); return picture(renderer, p.root, name === 'whistle' ? 0.2 : 0.35, 0.15, 128); }
   if (what === 'shape') { const p = makeShape(name as ShapeKind); p.set({ t: 5, left: 60, hit: 9, time: 0, deep: 1 }); return picture(renderer, p.root, Math.PI - 0.45, name === 'step' ? 0.55 : 0.2, 192); }
   if (what === 'blocks') {
@@ -38,6 +40,8 @@ export function createCorners(stage: Stage, store: SaveStore, storage: Storage |
   const room = () => (workshop ??= new Workshop(stage.renderer, statue));
   return {
     statue,
+    /** Takes the pictures of the wheel and of the items while a level loads, so that nothing stutters later. */
+    warmUp(): void { for (const key of ['shape-wall', 'shape-step', 'shape-bear', 'item-key', 'item-shield', 'item-super', 'item-magnet', 'item-whistle', 'item-bubble', 'box']) photo(key); },
     hats(ui: Ui): void {
       room().open('hats', store.data.hat);
       ui.showCorner((back) => page = hatsPage({
