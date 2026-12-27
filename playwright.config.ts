@@ -6,7 +6,8 @@ export const IPAD_AIR_3 = { viewport: { width: 1112, height: 834 }, deviceScaleF
 /** Another port lets two copies of the project run their tests at the same time. */
 const port = Number(process.env.PORT ?? 4173);
 
-const edge = { browserName: 'chromium', channel: 'msedge', ...IPAD_AIR_3, launchOptions: { args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] } } as const;
+const args = ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'];
+const edge = { browserName: 'chromium', channel: 'msedge', ...IPAD_AIR_3, launchOptions: { args } } as const;
 
 export default defineConfig({
   testDir: 'e2e',
