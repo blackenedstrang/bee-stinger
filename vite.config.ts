@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
-import { localApi } from './tools/local-api';
+import { defineConfig, runnerImport, type Plugin } from 'vite';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 const old = JSON.parse(readFileSync('versions/list.json', 'utf8')) as { version: string; date: string; title: string }[];
@@ -41,11 +40,12 @@ function offline(): Plugin {
   };
 }
 
-/** `npm run dev` and `npm run preview` answer /api/ like the Worker on Cloudflare, with a database in the memory. */
+/** `npm run dev` and `npm run preview` answer /api/ like the Worker on Cloudflare, with a database in the memory. The build does not load it. */
+const localApi = async () => { const { module } = await runnerImport<typeof import('./tools/local-api')>('./tools/local-api.ts'); return module.localApi(); };
 const online: Plugin = {
   name: 'online',
-  configureServer: (server) => { server.middlewares.use(localApi()); },
-  configurePreviewServer: (server) => { server.middlewares.use(localApi()); },
+  async configureServer(server) { server.middlewares.use(await localApi()); },
+  async configurePreviewServer(server) { server.middlewares.use(await localApi()); },
 };
 
 export default defineConfig({

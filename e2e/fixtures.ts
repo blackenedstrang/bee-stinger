@@ -1,14 +1,16 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
 /** Every test fails if the page logs an error or asks another site for something. */
-export const test = base.extend<{ clean: { errors: string[]; foreign: string[] } }>({
+export const test = base.extend<{ clean: { errors: string[]; foreign: string[]; apiMayFail: boolean } }>({
   clean: [async ({ page, context, baseURL }, use) => {
     const own = new URL(baseURL!).origin;
     const errors: string[] = [], foreign: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    // The browser itself writes an error for each failed call. Only a test that switches the API off permits this.
+    const clean = { errors, foreign, apiMayFail: false };
+    page.on('console', (m) => { if (m.type() === 'error' && !(clean.apiMayFail && m.location().url.includes('/api/'))) errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
     context.on('request', (r) => { const u = new URL(r.url()); if (/^(https?|wss?):$/.test(u.protocol) && u.origin !== own) foreign.push(r.url()); });
-    await use({ errors, foreign });
+    await use(clean);
     expect(errors, 'console errors').toEqual([]);
     expect(foreign, 'requests to other sites').toEqual([]);
   }, { auto: true }],

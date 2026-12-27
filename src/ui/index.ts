@@ -1,11 +1,13 @@
 /** The HTML layer above the 3D view. main.ts gives it the state of the rules and reads the input from it. */
 import './style.css';
 import { audio } from '../audio';
-import type { SaveStore } from '../core/save';
+import type { DifficultyMode, SaveStore } from '../core/save';
+import type { Online } from '../online/sync';
 import type { Input } from '../sim/types';
 import { createPad, type GrabState } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
+import { boardPage, codePage, namePage, type CodePage } from './online';
 import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
 import { runStory, type StoryRun } from './story';
 
@@ -55,9 +57,11 @@ export interface Ui {
   story(pages: StoryPage[]): Promise<void>;                   // a tap goes on; at most 20 seconds in total
   levelDone(n: number): Promise<void>;
   releaseControls(): void;
+  /** Another device changed the save. The open page and the settings follow. */
+  refresh(pots: number): void;
 }
 
-type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'hive' | 'game' | 'pause' | 'done';
+type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'board' | 'name' | 'code' | 'hive' | 'game' | 'pause' | 'done';
 
 const playing = (s: Screen) => s === 'game' || s === 'hive';
 
@@ -71,7 +75,7 @@ function lockPage(): void {
   document.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 }
 
-export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions): Ui {
+export function createUi(root: HTMLElement, store: SaveStore, online: Online, actions: UiActions): Ui {
   root.classList.add('bee-ui');
   lockPage();
   audio.setMusic(store.data.settings.music);
@@ -134,18 +138,38 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
     }, () => go('versions', versionsPage(showTitle))));
   }
 
+  /** The save that the levels page shows. */
+  let shown = '';
   function showLevels(): void {
+    shown = JSON.stringify(store.data);
     go('levels', levelsPage(store.data, {
       level: (n) => actions.playLevel(n),
       endless: () => actions.playEndless(),
       mode: (m) => { store.data.mode = m; store.write(); },
       settings: showSettings,
+      best: () => showBoard(store.data.mode),
       hive: () => actions.goHome(),
     }));
   }
 
+  function showBoard(mode: DifficultyMode): void {
+    go('board', boardPage({
+      mode,
+      name: online.name,
+      load: (m) => { mode = m; return online.board(m); },
+      rename: () => go('name', namePage(online.name, (n) => { online.rename(n); showBoard(mode); })),
+      back: showLevels,
+    }));
+  }
+
+  let codeKeys: CodePage | null = null;
+  function showCode(): void {
+    codeKeys = codePage({ use: (code) => online.useCode(code), back: showSettings, done: showLevels });
+    go('code', codeKeys.el);
+  }
+
   function showSettings(): void {
-    go('settings', settingsPage(store.data, {
+    go('settings', settingsPage(store.data, online, {
       toggle(k, on) {
         store.data.settings[k] = on;
         store.write();
@@ -161,6 +185,7 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       openAll() { store.data.openAll = true; store.write(); },
       reset() { store.reset(); },
       back: showLevels,
+      useCode: showCode,
     }));
   }
 
@@ -239,6 +264,7 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       }
       return;
     }
+    if (screen === 'code') { codeKeys?.key(e); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (e.repeat) return;
       if (playing(screen)) pauseGame();
@@ -301,5 +327,15 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       return new Promise((resolve) => { go('done', donePage(n, () => resolve())); });
     },
     releaseControls: () => pad.release(),
+    refresh(count) {
+      pots = count;
+      applyLook();
+      audio.setMusic(store.data.settings.music);
+      audio.setSound(store.data.settings.sound);
+      if (screen === 'hive') hud.hive(pots);
+      // A question that waits for an answer stays open.
+      else if (screen === 'levels' && shown !== JSON.stringify(store.data)) showLevels();
+      else if (screen === 'settings' && !pages.querySelector('.question')) showSettings();
+    },
   };
 }

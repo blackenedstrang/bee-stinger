@@ -12,7 +12,7 @@ export interface Reply { status: number; body: any; headers: Headers } // eslint
 
 /** The Worker with an empty database. `call` sends one request like the game does. */
 export async function server(more: Partial<Env> = {}) {
-  const db = await LocalD1.open(), env: Env = { DB: db, ...more };
+  const db = new LocalD1(), env: Env = { DB: db, ...more };
   const call = async (method: string, path: string, body?: unknown, code?: string | null, headers: Record<string, string> = {}): Promise<Reply> => {
     const r = await worker.fetch(new Request(`https://bee.test${path}`, {
       method,

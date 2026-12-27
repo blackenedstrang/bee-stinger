@@ -3,7 +3,7 @@
  * The unit tests use it, and `npm run dev` and `npm run preview` answer /api/ with it. The data is gone when they stop.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import worker, { type Database, type Env, type Statement } from '../src/server/worker';
 
 type Value = string | number;
@@ -11,14 +11,8 @@ type Value = string | number;
 export class LocalD1 implements Database {
   /** Every statement that ran, for the tests that count them. */
   readonly ran: string[] = [];
-  private constructor(readonly sqlite: DatabaseSync) {}
-  /** The import waits until somebody needs it, so the build also runs where Node has no SQLite. */
-  static async open(): Promise<LocalD1> {
-    const { DatabaseSync: Sqlite } = await import('node:sqlite');
-    const db = new Sqlite(':memory:');
-    db.exec('PRAGMA foreign_keys = ON');
-    return new LocalD1(db);
-  }
+  readonly sqlite = new DatabaseSync(':memory:');
+  constructor() { this.sqlite.exec('PRAGMA foreign_keys = ON'); }
 
   prepare(sql: string): Statement {
     const make = (values: Value[]): Statement & { now(): void } => {
@@ -43,17 +37,16 @@ export class LocalD1 implements Database {
 
 /** For the server of Vite: answers /api/ and lets everything else pass. */
 export function localApi(): (req: IncomingMessage, res: ServerResponse, next: () => void) => void {
-  let env: Promise<Env> | null = null;
+  const env: Env = { DB: new LocalD1() };
   return (req, res, next) => {
     if (!/^\/api(\/|$|\?)/.test(req.url ?? '')) { next(); return; }
     void (async () => {
-      env ??= LocalD1.open().then((DB) => ({ DB }));
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
       const body = req.method === 'GET' || req.method === 'HEAD' || !chunks.length ? null : Buffer.concat(chunks);
-      const r = await worker.fetch(new Request(`http://localhost${req.url}`, { method: req.method ?? 'GET', headers, body }), await env);
+      const r = await worker.fetch(new Request(`http://localhost${req.url}`, { method: req.method ?? 'GET', headers, body }), env);
       res.writeHead(r.status, Object.fromEntries(r.headers));
       res.end(Buffer.from(await r.arrayBuffer()));
     })().catch(() => { res.writeHead(500); res.end(); });

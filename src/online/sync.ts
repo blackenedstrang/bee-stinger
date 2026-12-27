@@ -36,7 +36,7 @@ export interface Board { top: Row[]; me: Row | null }
 export type Answer = 'ok' | 'offline';
 
 export interface OnlineOptions {
-  /** The progress changed because of another device. The pages and the sound must follow. */
+  /** The progress changed because of another device, or the player got or lost the code. The pages must follow. */
   changed?: () => void;
   fetch?: typeof fetch;
   now?: () => number;
@@ -202,6 +202,7 @@ export class Online {
         this.s.nameSent = String(name) === String(this.s.name);
         this.keep();
         this.take(sent, Online.saveOf(r));
+        this.o.changed?.();
       } else {
         const r = await this.call('PUT', '/api/progress', this.s.code, { save: sent });
         if (Online.gone(r)) { this.forget(); return 'ok'; }
@@ -250,6 +251,7 @@ export class Online {
     if (!this.s.on || !isPossible(score, round) || score <= (this.s.best[mode]?.score ?? 0)) return;
     this.s.best[mode] = { score, round, sent: false };
     this.keep();
+    this.later(BUNDLE_MS);
   }
 
   rename(name: BeeName): void {
