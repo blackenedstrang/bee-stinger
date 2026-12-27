@@ -40,4 +40,4 @@ The Safari-engine test needs one extra download: `npx playwright install webkit`
 | `public/voice` | The voices of the bees. [tools/VOICES.md](tools/VOICES.md) explains how to make them again |
 | `e2e` | Browser tests and the robot |
 
-[docs/DEPLOY.md](docs/DEPLOY.md) explains how to put the game on Cloudflare Pages and on an iPad. [docs/CREDITS.md](docs/CREDITS.md) lists the software and the voice that the game uses.
+[docs/DEPLOY.md](docs/DEPLOY.md) explains how to put the game on Cloudflare Workers and on an iPad. [docs/CREDITS.md](docs/CREDITS.md) lists the software and the voice that the game uses.
