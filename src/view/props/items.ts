@@ -115,7 +115,7 @@ const LOOKS = {
   comb: `vec2 q = vec2(atan(vP.x, vP.z) * 2.86, vP.y * 3.4), s = vec2(1.0, 1.7320508);
     vec4 cells = floor(vec4(q, q - vec2(0.5, 1.0)) / s.xyxy) + 0.5, d = vec4(q - cells.xy * s, q - (cells.zw + 0.5) * s);
     vec2 h = abs(dot(d.xy, d.xy) < dot(d.zw, d.zw) ? d.xy : d.zw);
-    float line = smoothstep(0.36, 0.46, max(dot(h, s * 0.5), h.x)) * smoothstep(0.98, 0.8, abs(vP.y)), run = smoothstep(0.25, 0.0, abs(vP.y - 1.5 + mod(time * 0.9, 3.0)));
+    float line = smoothstep(0.36, 0.46, max(dot(h, s * 0.5), h.x)) * (1.0 - smoothstep(0.8, 0.98, abs(vP.y))), run = 1.0 - smoothstep(0.0, 0.25, abs(vP.y - 1.5 + mod(time * 0.9, 3.0)));
     vec3 c = mix(color, vec3(1.0, 0.95, 0.7), 0.6 * run + 0.25 * e); float a = 0.12 + 0.55 * line * (0.45 + 0.55 * e) + 0.6 * pow(e, 2.5) + 0.25 * run;`,
   // Fire: bright in the middle, with a wild edge.
   fire: `float w = 0.5 + 0.5 * sin(vP.x * 9.0 + time * 17.0) * sin(vP.y * 8.0 - time * 23.0), m = 1.0 - e;
