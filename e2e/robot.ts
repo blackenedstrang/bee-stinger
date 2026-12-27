@@ -83,6 +83,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   // The planner for the caves of the story. The endless caves have closed gates, so there the robot follows the route and hunts.
   const mind = new Mind(route, (m) => { if (o.log) console.log(`    ${Math.round((last?.now ?? 0) / 1000)}s ${Math.round(last?.bee.x ?? 0)},${Math.round(last?.bee.y ?? 0)} ${m}`); });
   const noWay = new Map<string, number>();
+  let ring = -1;
   const limit = o.limitMs ?? 600_000;
   try {
     for (let tick = 0; ; tick++) {
@@ -228,6 +229,14 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       function follow(): void {
         const t = route[Math.min(i, route.length - 1)]!;
         const next = () => { i++; waitFrom = 0; jumpFrom = 0; };
+        // The box is at a wrong place. The bell of this piece puts it back, and the puzzle starts again.
+        const bell = ring < 0 ? undefined : (s!.switches as (P & { kind: string; chunk: number })[]).find((k) => k.kind === 'bell' && k.chunk === ring);
+        if (bell) {
+          go(bell);
+          if (Math.hypot(bell.x - b.x, bell.y - b.y) < 44) { i = Math.max(0, route.findIndex((r) => r.chunk === ring)); best = 0; bestAt = s!.now; pushOf = -1; ring = -1; }
+          return;
+        }
+        ring = -1;
         const dx = t.x - b.x, dy = t.y - b.y;
         type Lift = { x: number; y: number; w: number; on: boolean; vx: number; vy: number };
         const lifts = s!.platforms as Lift[];
@@ -252,9 +261,10 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         if (t.do === 'push') {
           const box = (s!.crates as P[]).slice().sort((p, q) => Math.abs(p.x - t.x) + Math.abs(p.y - t.y) - Math.abs(q.x - t.x) - Math.abs(q.y - t.y))[0];
           if (box && pushOf !== i) { pushOf = i; pushDir = Math.sign(t.x - box.x) || 1; }
-          if (!box || (box.x - t.x) * pushDir > -20) { next(); return; }
+          // The box can hang on an edge, so it counts only when it is also at the right height.
+          if (!box || ((box.x - t.x) * pushDir > -20 && Math.abs(box.y - t.y) < 44)) { next(); return; }
           if (Math.abs(box.x - boxAt) > 6) { boxAt = box.x; bestAt = s!.now; }
-          const dir = Math.sign(t.x - box.x), side = box.x - dir * 52;
+          const dir = pushDir, side = box.x - dir * 52;
           if ((b.x - box.x) * dir > -44 || Math.abs(b.y - box.y) > 46) {
             const over = (b.x - box.x) * dir > -46;
             go({ x: side - dir * 14, y: over ? box.y - 100 : box.y });
@@ -293,7 +303,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
 
       if (tap > 0) { w.sting = tap === 2 || tap === 3; if (tap === 12) w.sticky = true; tap = tap === 2 ? 1 : tap === 3 ? 2 : tap === 12 ? 11 : tap === 11 ? 1 : 0; }
       if (i > best || s.fighting) { best = Math.max(best, i); bestAt = s.now; }
-      if (s.now - bestAt > 9000 && !s.fighting && !s.beeGone) { bestAt = s.now - 4000; best = 0; const was = i; i = relocate(route, s, i); if (o.log) console.log(`  stuck? waypoint ${was} -> ${i}`, Math.round(b.x), Math.round(b.y), JSON.stringify(route[i])); }
+      if (s.now - bestAt > 9000 && !s.fighting && !s.beeGone) { bestAt = s.now - 4000; best = 0; const was = i; i = relocate(route, s, i); if (s.canFly && route[i]?.do !== 'push' && isPuzzle(route, s)) ring = ring < 0 ? s.chunk : -1; if (o.log) console.log(`  stuck? waypoint ${was} -> ${i}`, Math.round(b.x), Math.round(b.y), JSON.stringify(route[i])); }
       await touch.send(w);
       if ((!s.canFly && !plan) || s.frozen || s.beeGone) await page.waitForTimeout(8);
     }
@@ -354,10 +364,13 @@ function nearest(route: Way[], p: P, from = 0, chunk?: number, to = 1e9): number
   return Math.max(bi, 0);
 }
 /** Like nearest, but starts a box puzzle again from its beginning while its door is closed. */
+/** True if the bee is in a piece with a box and a closed door. */
+function isPuzzle(route: Way[], s: State): boolean {
+  return route.some((r) => r.chunk === s.chunk && r.do === 'push') && (s.doors as { kind: string; open: boolean; chunk: number }[]).some((d) => d.chunk === s.chunk && d.kind === 'door' && !d.open);
+}
 function relocate(route: Way[], s: State, i: number): number {
   const first = route.findIndex((r) => r.chunk === s.chunk);
-  const puzzle = route.some((r) => r.chunk === s.chunk && r.do === 'push') && (s.doors as { kind: string; open: boolean; chunk: number }[]).some((d) => d.chunk === s.chunk && d.kind === 'door' && !d.open);
-  return puzzle && first >= 0 && first <= i ? first : nearest(route, s.bee, 0, s.chunk, i);
+  return isPuzzle(route, s) && first >= 0 && first <= i ? first : nearest(route, s.bee, 0, s.chunk, i);
 }
 /** A height from which the robot can reach a bear without touching spikes. */
 function clear(s: State, prey: P): number { return Math.abs(prey.x - s.bee.x) > 260 ? Math.min(prey.y - 150, 520) : prey.y - 10; }

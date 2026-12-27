@@ -25,16 +25,20 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** The walls and floors near the bee. */
 export class Rock {
   private shut = new Set<number>();
+  private boxes: P[];
   constructor(private grid: string[], s: View) {
     for (const d of s.doors) if (!d.open) for (let k = 0; k < d.rows; k++) this.shut.add(Math.floor(d.x / T) * 16 + d.top + k);
-    for (const c of s.crates) this.shut.add(Math.floor(c.x / T) * 16 + Math.floor(c.y / T));
+    this.boxes = s.crates.map((c) => ({ x: c.x, y: c.y }));
   }
   solid(x: number, y: number): boolean {
     const c = Math.floor(x / T), r = Math.floor(y / T);
     if (c < 0 || c >= this.grid[0]!.length) return true;
     if (r < 0) return false;
     if (r > 11) return true;
-    return this.grid[r]![c] === '#' || this.shut.has(c * 16 + r);
+    if (this.grid[r]![c] === '#') return true;
+    // A door is 6 pixels narrower than its square on each side, and a box can stand between two squares.
+    if (this.shut.has(c * 16 + r) && x - c * T > 7 && x - c * T < T - 7) return true;
+    return this.boxes.some((q) => Math.abs(x - q.x) < 27 && Math.abs(y - q.y) < 27);
   }
   thin(x: number, y: number): boolean { return this.grid[Math.floor(y / T)]?.[Math.floor(x / T)] === '='; }
   box(x: number, y: number, h = HALF - 1): boolean {
