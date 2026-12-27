@@ -29,7 +29,6 @@ export class Mind {
   private lastNow = 0;
   private beat = 45;
   private before: Thumbs = { x: 0, up: false, sting: false, sticky: false };
-  private trail: string[] = [];
   private hearts = 3;
   private noWay = new Set<string>();
   private nextTry = 0;
@@ -51,17 +50,10 @@ export class Mind {
     this.lastNow = s.now;
     // After a hit the old plan is worth nothing.
     if (s.bee.hearts < this.hearts) this.drop();
-    const lost = s.bee.hearts < this.hearts ? this.hearts : 0;
     this.hearts = s.bee.hearts;
     const t: Thumbs = { x: 0, up: false, sting: false, sticky: false };
     if (s.fighting && s.boss) this.boss(s, t); else { if (!this.foe(s, t)) this.move(s, t); }
     this.before = t;
-    if (process.env.HITS) {
-      const f = s.enemies.slice().sort((p, q) => Math.hypot(p.x - s.bee.x, p.y - s.bee.y) - Math.hypot(q.x - s.bee.x, q.y - s.bee.y))[0];
-      this.trail.push(`${Math.round(s.now)} bee ${Math.round(s.bee.x)},${Math.round(s.bee.y)} v ${Math.round(s.bee.vx)},${Math.round(s.bee.vy)} f${s.bee.facing} ${s.bee.grounded ? 'G' : 'A'} foe ${f ? `${Math.round(f.x - s.bee.x)},${Math.round(f.y - s.bee.y)} v ${Math.round(f.vx)},${Math.round(f.vy)}` : '-'} boss ${s.boss && s.fighting ? `${Math.round(s.boss.x - s.bee.x)},${Math.round(s.boss.y - s.bee.y)} ${s.boss.state} ${s.boss.attack} ${Math.round(s.boss.left)}` : '-'} -> ${t.x.toFixed(2)} ${t.up ? 'up' : ''} ${t.sting ? 'STING' : ''}`);
-      if (lost) this.log(`HIT ${lost} to ${s.bee.hearts}\n${this.trail.slice(-Number(process.env.HITS)).join('\n')}`);
-    }
-    if (process.env.TRACE) this.log(`  ${s.bee.grounded ? 'ground' : 'air'} vx ${Math.round(s.bee.vx)} vy ${Math.round(s.bee.vy)} beat ${Math.round(this.beat)} step ${this.at} ${JSON.stringify(t)}`);
     return t;
   }
   /** Steps that the bee still makes with the old touch. */
