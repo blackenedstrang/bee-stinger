@@ -1,12 +1,28 @@
-import type { DifficultyMode } from './tuning';
-import type { Settings } from './types';
+/** Progress and settings on the device. No DOM and no game imports, so tests run it in Node. */
 
-export const SAVE_KEY = 'bee-stinger-save-v1';
-export const LEVEL_COUNT = 9;
+/** Version 1 of the game keeps its own save. The old versions at /v1.0/ and /v1.1/ still use it, so it is only read. */
+export const OLD_SAVE_KEY = 'bee-stinger-save-v1';
+export const SAVE_KEY = 'bee-stinger-save-v2';
+export const LEVEL_COUNT = 10;
+
+export type DifficultyMode = 'normal' | 'hard';
+/** How fast the view turns: slow, normal, fast. */
+export type LookSpeed = 0.6 | 1 | 1.5;
+export const LOOK_SPEEDS: readonly LookSpeed[] = [0.6, 1, 1.5];
+
+export interface Settings {
+  blood: boolean;
+  music: boolean;
+  sound: boolean;
+  captions: boolean;
+  look: LookSpeed;
+  /** Look up and down is swapped. */
+  swapY: boolean;
+}
 
 export interface SaveData {
-  v: 1;
-  /** Highest finished story level, 0 to 9. */
+  v: 2;
+  /** Highest finished story level, 0 to 10. */
   finished: number;
   openAll: boolean;
   honey: number;
@@ -16,7 +32,10 @@ export interface SaveData {
 }
 
 export function freshSave(): SaveData {
-  return { v: 1, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, settings: { blood: true, music: true, sound: true, captions: true } };
+  return {
+    v: 2, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0,
+    settings: { blood: true, music: true, sound: true, captions: true, look: 1, swapY: false },
+  };
 }
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -31,14 +50,24 @@ export function readSave(text: string | null): SaveData {
   if (!o || typeof o !== 'object') return d;
   const s = (o.settings && typeof o.settings === 'object' ? o.settings : {}) as Record<string, unknown>;
   return {
-    v: 1,
+    v: 2,
     finished: Math.floor(num(o.finished, 0, LEVEL_COUNT, 0)),
     openAll: bool(o.openAll, false),
     honey: num(o.honey, 0, 100, 0),
     mode: o.mode === 'hard' ? 'hard' : 'normal',
     endlessBest: Math.floor(num(o.endlessBest, 0, 1e9, 0)),
-    settings: { blood: bool(s.blood, true), music: bool(s.music, true), sound: bool(s.sound, true), captions: bool(s.captions, true) },
+    settings: {
+      blood: bool(s.blood, true), music: bool(s.music, true), sound: bool(s.sound, true), captions: bool(s.captions, true),
+      look: LOOK_SPEEDS.find((v) => v === s.look) ?? 1,
+      swapY: bool(s.swapY, false),
+    },
   };
+}
+
+/** The first start of version 2 takes over the settings and the difficulty of version 1. The levels are new. */
+export function takeOver(oldText: string | null): SaveData {
+  const old = readSave(oldText);
+  return { ...freshSave(), mode: old.mode, settings: old.settings };
 }
 
 export const isLevelOpen = (s: SaveData, n: number): boolean => s.openAll || n <= s.finished + 1;
@@ -48,9 +77,11 @@ export const isEndlessOpen = (s: SaveData): boolean => s.openAll || s.finished >
 export class SaveStore {
   data: SaveData;
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
-    let text: string | null = null;
-    try { text = storage?.getItem(SAVE_KEY) ?? null; } catch { /* no storage */ }
-    this.data = readSave(text);
+    const read = (key: string): string | null => {
+      try { return storage?.getItem(key) ?? null; } catch { return null; }
+    };
+    const text = read(SAVE_KEY);
+    this.data = text === null ? takeOver(read(OLD_SAVE_KEY)) : readSave(text);
   }
   write(): boolean {
     try { this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data)); return !!this.storage; } catch { return false; }

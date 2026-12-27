@@ -59,6 +59,13 @@ describe('sting, honey, and boxes', () => {
     run(w, 3.5); expect(bear.state).toBe('stuck');
     run(w, 2); expect(bear.state).not.toBe('stuck');
   });
+  it('a double tap throws the box and does not catch it again', () => {
+    const { w } = withBear(11), k = w.boxes[0]!;
+    Object.assign(k, { x: w.bee.x, y: w.bee.y, z: w.bee.z - 1.5 });
+    w.step(DT, { ...NO_INPUT, grab: true }); w.step(DT, NO_INPUT);
+    for (let i = 0; i < 2; i++) { w.step(DT, { ...NO_INPUT, grab: true }); w.step(DT, NO_INPUT); }
+    expect(w.bee.held).toBe(null);
+  });
   it('a thrown box knocks a bear down', () => {
     const { w, bear } = withBear(11), k = w.boxes[0]!;
     Object.assign(k, { x: w.bee.x, y: w.bee.y, z: w.bee.z - 1.5 });

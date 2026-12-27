@@ -24,7 +24,7 @@ export default defineConfig({
       use: edge,
     },
     {
-      // The robot plays the whole story. This takes about 20 minutes, so `npm run e2e` leaves it out.
+      // The robot plays all levels and an endless round. `npm run e2e` leaves it out, because it takes some minutes.
       name: 'whole-game',
       testMatch: /whole-game/,
       use: edge,

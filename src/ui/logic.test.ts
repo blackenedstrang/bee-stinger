@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freshSave } from '../core/save';
-import { followThumb, heartState, nodeState, pageMs, slideTarget, stickValue, STORY_MAX_MS } from './logic';
+import { buttonCircles, followThumb, heartState, lookTurn, nodeState, pageMs, stickValue, STORY_MAX_MS } from './logic';
 
 describe('stickValue', () => {
   it('is zero in the dead zone and full at the rim and beyond', () => {
@@ -16,17 +16,47 @@ describe('stickValue', () => {
   });
 });
 
-describe('slideTarget', () => {
-  const spots = [{ key: 'up', x: 0, y: 0, r: 60 }, { key: 'sting', x: -150, y: 0, r: 50 }];
-  it('keeps the button on a small slide, switches on another, and lets go far away', () => {
-    expect(slideTarget(75, 0, 'up', 'up', spots)).toBe('up');
-    expect(slideTarget(-130, 0, 'up', 'up', spots)).toBe('sting');
-    expect(slideTarget(300, 0, 'up', 'up', spots)).toBeNull();
-    expect(slideTarget(20, 0, null, 'up', spots)).toBe('up');
+describe('lookTurn', () => {
+  const deg = (r: number) => (r * 180) / Math.PI;
+  it('turns about 200 degrees for 800 points', () => {
+    expect(deg(lookTurn(800, 0, 1, false).x)).toBeCloseTo(-200);
+    expect(deg(lookTurn(-800, 0, 0.6, false).x)).toBeCloseTo(120);
+    expect(deg(lookTurn(800, 0, 1.5, false).x)).toBeCloseTo(-300);
+  });
+  it('a drag to the right turns right, a drag up looks up, and up and down can be swapped', () => {
+    expect(lookTurn(10, 0, 1, false).x).toBeLessThan(0);
+    expect(lookTurn(0, -10, 1, false).y).toBeGreaterThan(0);
+    expect(lookTurn(0, -10, 1, true).y).toBeLessThan(0);
+    expect(lookTurn(0, 0, 1, false)).toEqual({ x: 0, y: 0 });
   });
 });
 
-describe('map and hearts', () => {
+describe('button arc', () => {
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  const screens: [number, number, typeof none][] = [
+    [1112, 834, none],
+    [1024, 768, none],
+    [1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 }],
+    [844, 390, { top: 0, right: 47, bottom: 21, left: 47 }],
+  ];
+  it.each(screens)('has no overlap, small gaps and stays on a %i x %i screen', (w, h, safe) => {
+    const all = buttonCircles(w, h, safe);
+    const gap = (a: (typeof all)[number], b: (typeof all)[number]) => Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
+    for (const a of all) {
+      for (const b of all) if (a !== b) expect(gap(a, b)).toBeGreaterThan(0);
+      // Every button has a close neighbour, and is inside the safe area, outside the stick, and under the pause button.
+      expect(Math.min(...all.filter((b) => b !== a).map((b) => gap(a, b)))).toBeLessThan(14);
+      expect(a.x + a.r).toBeLessThanOrEqual(w - safe.right);
+      expect(a.y + a.r).toBeLessThanOrEqual(h - safe.bottom);
+      expect(a.x - a.r).toBeGreaterThan(w * 0.44);
+      expect(a.y - a.r).toBeGreaterThan(safe.top + 12 + 72);
+    }
+    const [sting, ...small] = all;
+    for (const s of small) expect(gap(sting!, s)).toBeLessThan(14);
+  });
+});
+
+describe('levels and hearts', () => {
   it('marks finished, next, locked and opened levels', () => {
     const s = { ...freshSave(), finished: 2 };
     expect([1, 3, 4].map((n) => nodeState(s, n))).toEqual(['done', 'next', 'locked']);

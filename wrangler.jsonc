@@ -4,5 +4,7 @@
   "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
   "name": "bee-stinger",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  // Cloudflare builds a preview of each pull request only if this block exists. It can be empty.
+  "previews": {}
 }

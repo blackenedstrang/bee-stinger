@@ -13,8 +13,10 @@ cpSync('dist', to, { recursive: true, filter: (f) => !/dist[\\/](v\d+\.\d+|_head
 
 // The stored files of this version get their own name, so that no other version deletes them.
 let sw = readFileSync(`${to}/sw.js`, 'utf8');
-sw = sw.replaceAll('bee-stinger@new-', `bee-stinger@${version}-`).replaceAll("'bee-stinger-", `'bee-stinger@${version}-`);
+const cleanup = '/^bee-stinger(@new)?-/.test(k)';
+sw = sw.replaceAll('bee-stinger@new-', `bee-stinger@${version}-`).replaceAll("'bee-stinger-", `'bee-stinger@${version}-`).replaceAll(cleanup, `k.startsWith('bee-stinger@${version}-')`);
 if (!sw.includes(`const CACHE = 'bee-stinger@${version}-`)) throw new Error('The service worker has no cache name that this tool knows.');
+if (/@new|bee-stinger\(/.test(sw.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''))) throw new Error('The archived version still deletes the stored files of the newest version.');
 writeFileSync(`${to}/sw.js`, sw);
 
 let page = readFileSync(`${to}/index.html`, 'utf8');

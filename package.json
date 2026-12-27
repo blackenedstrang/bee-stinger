@@ -14,7 +14,6 @@
     "e2e:whole": "playwright test --project=whole-game"
   },
   "dependencies": {
-    "phaser": "4.3.0",
     "three": "0.188.0"
   },
   "devDependencies": {

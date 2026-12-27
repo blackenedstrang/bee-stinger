@@ -18,18 +18,46 @@ export function followThumb(cx: number, cy: number, px: number, py: number, radi
   return { x: cx + (px - cx) * k, y: cy + (py - cy) * k };
 }
 
-export interface ButtonSpot<K> { key: K; x: number; y: number; r: number }
+/** A drag of 800 points turns the view by 200 degrees at normal look speed. */
+export const LOOK_PER_POINT = (200 * Math.PI) / 180 / 800;
 
 /**
- * Which button a held thumb presses now. It moves to another button when it reaches that circle,
- * and it keeps the current one while it stays near, so a small slide changes nothing.
+ * The turn for a drag of (dx, dy) on the screen, where y points down. A positive yaw turns to the left
+ * and a positive pitch looks up, so a drag to the right gives a negative x and a drag up a positive y.
  */
-export function slideTarget<K>(px: number, py: number, current: K | null, home: K, spots: ButtonSpot<K>[]): K | null {
-  const dist = (s: ButtonSpot<K>) => Math.hypot(px - s.x, py - s.y);
-  const cur = spots.find((s) => s.key === (current ?? home));
-  const over = spots.filter((s) => dist(s) <= s.r).sort((a, b) => dist(a) - dist(b))[0];
-  if (over) return over.key;
-  return cur && dist(cur) <= cur.r * 1.9 ? cur.key : null;
+export function lookTurn(dx: number, dy: number, speed: number, swapY: boolean): { x: number; y: number } {
+  const k = LOOK_PER_POINT * speed;
+  // "0 -" and not "-": no drag gives 0 and not -0.
+  return { x: 0 - dx * k, y: 0 - dy * k * (swapY ? -1 : 1) };
+}
+
+export type ActionKey = 'sting' | 'up' | 'honey' | 'grab';
+
+/** A round button: its size, and the place of its middle from the right and the bottom edge of the safe area. */
+export interface ButtonPlace { key: ActionKey; size: number; right: number; bottom: number }
+
+const STING = 142;
+const SMALL = 104;
+const GAP = 9;
+const STING_RIGHT = 16 + STING / 2;
+const STING_BOTTOM = 26 + STING / 2;
+
+/** Sting sits in the corner. The other buttons stand around it in a tight arc: 0 is to its left, 90 is above it. */
+export const BUTTONS: readonly ButtonPlace[] = [
+  { key: 'sting', size: STING, right: STING_RIGHT, bottom: STING_BOTTOM },
+  ...([['up', 0], ['honey', 50], ['grab', 100]] as const).map(([key, deg]) => {
+    const far = (STING + SMALL) / 2 + GAP;
+    const a = (deg * Math.PI) / 180;
+    return { key, size: SMALL, right: Math.round(STING_RIGHT + Math.cos(a) * far), bottom: Math.round(STING_BOTTOM + Math.sin(a) * far) };
+  }),
+];
+
+export interface Insets { top: number; right: number; bottom: number; left: number }
+export interface Circle { key: string; x: number; y: number; r: number }
+
+/** The buttons as circles on a screen of this size. */
+export function buttonCircles(width: number, height: number, safe: Insets): Circle[] {
+  return BUTTONS.map((b) => ({ key: b.key, x: width - safe.right - b.right, y: height - safe.bottom - b.bottom, r: b.size / 2 }));
 }
 
 export type NodeState = 'done' | 'next' | 'open' | 'locked';

@@ -8,7 +8,13 @@ import type { Bee, Boss, Box, Foe, FoeKind, FoeState, Input, News, Shot, Slice, 
 
 export const NO_INPUT: Input = { x: 0, z: 0, lookX: 0, lookY: 0, up: false, sting: false, honey: false, grab: false };
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const TALK: Partial<Record<string, string>> = { boxes: 'box', lever: 'lever', bounce: 'bounce', rings: 'ring', siren: 'siren_quiet', bears: 'sting', flowers: 'flower', bats: 'bats', pits: 'pits' };
+/** What a friend explains at the start of a zone. Each hint comes only in the first level that has such a zone; later the friends tell jokes. */
+const HINT: Partial<Record<string, { level: number; line: string }>> = {
+  flowers: { level: 1, line: 'up' }, bears: { level: 1, line: 'sting' }, rings: { level: 1, line: 'ring' }, boxes: { level: 1, line: 'grab' },
+  bats: { level: 2, line: 'bats' }, pits: { level: 2, line: 'no_fly' }, lever: { level: 2, line: 'lever' }, bounce: { level: 2, line: 'bounce' }, siren: { level: 3, line: 'dark' },
+};
+/** Number of jokes in lines.ts: joke1, joke2, and so on. */
+export const JOKES = 14;
 
 export class World implements WorldView {
   readonly theme; readonly n; readonly seed; readonly fly;
@@ -32,7 +38,7 @@ export class World implements WorldView {
   private wave = new Map<number, number>();
   private bossGoal: Vec = { x: 0, y: 0, z: 0 };
   private mode;
-  private lowTold = -99;
+  private lowTold = -99; private heldOnce = false; private tiredTold = false;
 
   constructor(readonly def: LevelDef, mode: Mode = 'normal', honey = 20, hearts: number = T.bee.hearts) {
     this.theme = def.theme; this.n = def.n; this.seed = def.seed; this.fly = canFly(def.theme);
@@ -63,6 +69,15 @@ export class World implements WorldView {
   private waveSize(): number { return 4 + this.mode.extra * 2; }
   private sfx(name: string, at?: Vec): void { this.news.push(at ? { type: 'sfx', name, at: { x: at.x, y: at.y, z: at.z } } : { type: 'sfx', name }); }
   private burst(look: 'spark' | 'dust' | 'blood' | 'honey' | 'goo' | 'leaf' | 'star', at: Vec, up = 0): void { this.news.push({ type: 'burst', look, at: { x: at.x, y: at.y + up, z: at.z } }); }
+  private lookTold = false;
+  private talk(i: number): string {
+    const kind = this.c.zones[i]!.kind, first = this.c.zones.findIndex((q) => q.kind === kind) === i, hint = HINT[kind];
+    if (i === 0) return this.def.n === 1 ? 'move' : `world_${this.theme}`;
+    if (kind === 'arena') return `boss_${this.def.boss}`;
+    if (hint?.level === this.def.n && first) return hint.line;
+    if (kind === 'bears' && this.def.n === 1) return 'honey';
+    return `joke${((this.def.n * 5 + i) % JOKES) + 1}`;
+  }
   private say(line: string): void { this.news.push({ type: 'say', line }); }
   addFoe(kind: FoeKind, at: Vec, zone: number, state: FoeState = 'walk', helper = false): Foe {
     const f: Foe = { id: this.id++, kind, state, x: at.x, y: at.y, z: at.z, yaw: Math.PI, t: this.rng() * 1.5, siren: false, vy: 0, zone, helper };
@@ -224,19 +239,24 @@ export class World implements WorldView {
   nearBox(): Box | null {
     const b = this.bee;
     let best: Box | null = null, d = T.box.reach + (this.fly ? 1 : 0);
-    for (const k of this.c.boxes) { const n = Math.hypot(k.x - b.x, k.y + 0.4 - b.y - 0.6, k.z - b.z); if (!k.held && n < d) { d = n; best = k; } }
+    for (const k of this.c.boxes) { const n = Math.hypot(k.x - b.x, k.y + 0.4 - b.y - 0.6, k.z - b.z); if (!k.held && n < d && !(k === this.thrown && this.time - this.thrownAt < 0.7)) { d = n; best = k; } }
     return best;
   }
+  /** The box that just left the paws. A quick second tap must not catch it again. */
+  private thrown: Box | null = null; private thrownAt = -9;
   private grab(): void {
     if (this.bee.held) { this.throwBox(); return; }
     const k = this.nearBox();
-    if (k) { k.held = true; this.bee.held = k; this.sfx('button'); }
+    if (!k) return;
+    k.held = true; this.bee.held = k; this.sfx('button');
+    if (!this.heldOnce) { this.heldOnce = true; this.say(this.c.switches.some((s) => s.kind === 'plate' && Math.abs(s.z - k.z) < 40) ? 'plate' : 'throw'); }
   }
   private drop(): void { if (this.bee.held) { this.bee.held.held = false; this.bee.held = null; } }
   private throwBox(): void {
     const b = this.bee, k = b.held;
     if (!k) return;
     this.drop();
+    this.thrown = k; this.thrownAt = this.time;
     const t = this.aim(), v = T.box.throwSpeed;
     // Without an enemy in view the box lands softly in front of the bee, or on a plate near that place.
     const plate = this.c.switches.find((s) => s.kind === 'plate' && flat(s, b) < 9);
@@ -278,7 +298,8 @@ export class World implements WorldView {
     for (const p of this.c.posts) if (!p.on && b.z < p.z + 1) { p.on = true; this.spawn = { x: p.x + 1.5, y: p.y, z: p.z + 1, yaw: 0 }; b.hearts = T.bee.hearts; this.sfx('checkpoint'); this.burst('spark', p, 1.5); }
     for (const r of this.c.rings) { r.used += dt; if (r.used > 1.5 && Math.hypot(r.x - eye.x, r.y - eye.y, r.z - eye.z) < 2.3) { r.used = 0; b.fast = T.bee.fastTime; b.honey = Math.min(100, b.honey + 2); this.score += 1; this.sfx('dash'); this.burst('spark', r); } }
     for (const m of this.c.bouncers) { m.t += dt; if (m.t > 0.3 && flat(m, b) < 1.7 && b.y < m.y + 0.9 && b.y > m.y - 0.4 && b.vy <= 0.5) { m.t = 0; b.vy = this.fly ? 17 : 12.5; b.grounded = false; this.jumpAt = this.groundAt = -9; this.sfx('jump', m); this.burst('star', m, 0.6); } }
-    this.c.friends.forEach((f, i) => { if (!f.said && b.z < f.z + 2) { f.said = true; const kind = this.c.zones[i]!.kind, line = i === 0 ? `world_${this.theme}` : kind === 'arena' ? `boss_${this.def.boss}` : TALK[kind]; if (line) this.say(line); } });
+    this.c.friends.forEach((f, i) => { if (!f.said && b.z < f.z + 2) { f.said = true; const line = this.talk(i); if (line) this.say(line); } });
+    if (this.def.n === 1 && !this.lookTold && this.time > 5) { this.lookTold = true; this.say('look'); }
     for (const s of this.c.switches) {
       const door = this.c.doors[s.door]!;
       if (s.kind === 'lever') { if (!s.on && (flat(s, b) < 2 && Math.abs(b.y - s.y) < 3 || this.shots.some((q) => q.kind === 'sting' && flat(q, s) < 1.6 && Math.abs(q.y - s.y - 1) < 2))) { s.on = true; door.want = true; this.sfx('lever', s); this.say('door_open'); } } else {
@@ -435,7 +456,7 @@ export class World implements WorldView {
         } else if (o.t > 0.6) to('tired');
         break;
       }
-      case 'tired': o.y = Math.max(g, o.y - 7 * dt); if (o.t > B.tired * (o.attack === 'throw' || o.attack === 'call' ? 0.5 : 1)) to('wait'); break;
+      case 'tired': if (!this.tiredTold) { this.tiredTold = true; this.say('boss_tired'); } o.y = Math.max(g, o.y - 7 * dt); if (o.t > B.tired * (o.attack === 'throw' || o.attack === 'call' ? 0.5 : 1)) to('wait'); break;
       case 'stuck': o.y = Math.max(g, o.y - 9 * dt); if (o.t > T.honey.holdBoss) to('wait'); break;
     }
     o.z = clamp(o.z, A.z1 + 8, A.z0 - 8);
