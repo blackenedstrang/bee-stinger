@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { expect, openGame, state, test } from './fixtures';
+import { expect, openGame, state, test, typeName } from './fixtures';
 import { playWithThumbs } from './thumbs';
 
 mkdirSync('e2e/shots', { recursive: true });
@@ -8,11 +8,12 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `e2e/shots/${
 const save = (finished: number, more: Record<string, unknown> = {}) => ({ v: 2, finished, honey: 40, ...more });
 const toHive = async (page: Page) => { await page.getByTestId('play').tap(); if (await page.getByTestId('mode-normal').isVisible()) await page.getByTestId('mode-normal').tap(); };
 
-test('a new player: title, story, beehive, level 1 with two thumbs, home, and the game remembers it', async ({ page }) => {
+test('a new player: title, name, story, beehive, level 1 with two thumbs, home, and the game remembers it', async ({ page }) => {
   test.setTimeout(300_000);
   await openGame(page);
   await shot(page, 'page-title');
   await page.getByTestId('play').tap();
+  await typeName(page, 'Jake Bee');
   await page.getByTestId('mode-normal').tap();
   for (let i = 0; i < 2; i++) { await expect(page.getByTestId('story')).toBeVisible(); await page.waitForTimeout(600); await page.getByTestId('story').tap({ timeout: 5000 }); }
   await expect(page.getByTestId('levels')).toBeVisible();
@@ -32,10 +33,18 @@ test('a new player: title, story, beehive, level 1 with two thumbs, home, and th
   await page.getByTestId('done-map').tap();
   await expect(page.getByTestId('levels')).toBeVisible();
   await page.reload();
-  await page.getByTestId('play').tap({ timeout: 40_000 });
+  await expect(page.getByText('Hello, Jake Bee!')).toBeVisible({ timeout: 40_000 });
+  await page.getByTestId('play').tap();
   await page.getByTestId('levels').tap();
   await expect(page.getByTestId('level-2')).toBeEnabled();
   await expect(page.getByTestId('level-3')).toBeDisabled();
+  // The game counted what happened in this level.
+  await page.getByTestId('best-bees').tap();
+  await page.getByTestId('my-stats').tap();
+  await expect(page.getByTestId('stat-won')).toHaveText('1');
+  await expect(page.getByTestId('stat-bosses')).toHaveText('1');
+  expect(Number(await page.getByTestId('stat-bears').innerText())).toBeGreaterThan(0);
+  await expect(page.getByTestId('stat-time')).toHaveText(/ (s|min)$/);
 });
 
 test('pause, go on, start again, and fly home', async ({ page }) => {

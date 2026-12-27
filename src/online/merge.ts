@@ -64,5 +64,5 @@ export function merge(a: CloudSave, b: CloudSave): CloudSave {
  */
 export const join = (player: CloudSave, device: CloudSave): CloudSave => merge(player, { ...device, gen: player.gen, at: 0 });
 
-/** True if there is something worth storing online. Settings alone are not. */
+/** True if a player would miss this progress. Settings alone are not progress. */
 export const hasProgress = (s: Pick<SaveData, 'finished' | 'endlessBest'>): boolean => s.finished > 0 || s.endlessBest > 0;

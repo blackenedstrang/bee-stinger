@@ -25,6 +25,9 @@ export class World implements WorldView {
   /** wait: before the arena. fight. over: the boss is down. done: the level is won. */
   phase: 'way' | 'fight' | 'over' | 'done' = 'way';
   score = 0;
+  /** For the counts of the player: bears and bats that the bee beat, and if the boss is beaten. */
+  beaten = 0;
+  bossBeaten = false;
   flowersTaken = 0;
   deaths = 0;
   private c: Course;
@@ -320,11 +323,12 @@ export class World implements WorldView {
   private openDoor(d: { want: boolean }): void { d.want = true; this.sfx('exitOpen'); this.say('door_open'); }
 
   // ---------- bears and bats ----------
-  hitFoe(f: Foe): void {
+  hitFoe(f: Foe, byBee = true): void {
     if (f.state === 'down') return;
     // The designer says: he always wakes up. A sting from far away only wakes him.
     if (f.state === 'sleep') { this.wake(f); return; }
     f.state = 'down'; f.t = 0; f.siren = false;
+    if (byBee) this.beaten++;
     this.score += f.kind === 'baby' ? 3 : 5;
     this.sfx('enemyDown', f); this.burst('blood', f, 1);
     const q = this.c.zones[f.zone];
@@ -471,9 +475,10 @@ export class World implements WorldView {
     this.sfx('bossHit', o); this.burst('blood', from); this.news.push({ type: 'shake', power: 0.2 });
     // After a hit the boss shakes it off and starts its next attack, so each life costs one attack.
     if (o.lives > 0) { if (o.state === 'tired' || o.state === 'stuck' || o.state === 'wait') { o.state = 'wait'; o.t = T.boss.wait * 0.55; } return; }
+    this.bossBeaten = true;
     o.state = 'down'; o.t = 0; this.phase = 'over'; this.overAt = this.time; this.score += 20;
     this.shots = [];
-    for (const f of this.foes) if (f.helper) this.hitFoe(f);
+    for (const f of this.foes) if (f.helper) this.hitFoe(f, false);
     for (const d of this.c.doors) if (d.need === 'boss') d.want = true;
     this.sfx('bossDown', o); this.burst('star', o, 3);
   }

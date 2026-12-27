@@ -1,21 +1,37 @@
-/** The pages for the online part: the list of the best bees, the name, the recovery code, and the block in the settings. */
-import type { DifficultyMode } from '../core/save';
+/** The pages for the online part: the name, the list of the best bees, the stats, the secret code, and the block in the settings. */
+import { LEVEL_COUNT, type DifficultyMode, type SaveData } from '../core/save';
 import { CODE_LENGTH, CODE_SIGNS, formCode } from '../online/code';
-import { NAME_LISTS, nameText, randomName, type BeeName } from '../online/names';
+import { cleanName, NAME_MOST, nameProblem, randomName, type NameProblem } from '../online/names';
 import type { Board, Online, Row } from '../online/sync';
 import { button, flyingBee, h, pic } from './dom';
 
-/** Normal and Hard next to each other. The levels page and the list of the best bees use it. */
-export function modeSwitch(now: DifficultyMode, onPick: (m: DifficultyMode) => void): HTMLElement {
-  const pills = (['normal', 'hard'] as const).map((m) => {
-    const b = button(`pill ${m}`, `mode-${m}`, () => {
+/** Normal and Hard next to each other. The levels page and the list of the best bees use it. The list also has a third side. */
+export function modeSwitch(now: DifficultyMode, onPick: (m: DifficultyMode) => void, third?: { id: string; label: string; onPick(): void }): HTMLElement {
+  const pill = (cls: string, id: string, label: string, pressed: boolean, pick: () => void) => {
+    const b = button(`pill ${cls}`, id, () => {
       for (const p of pills) p.setAttribute('aria-pressed', String(p === b));
-      onPick(m);
-    }, m === 'hard' ? 'Hard' : 'Normal');
-    b.setAttribute('aria-pressed', String(now === m));
+      pick();
+    }, label);
+    b.setAttribute('aria-pressed', String(pressed));
     return b;
-  });
+  };
+  const pills = (['normal', 'hard'] as const).map((m) => pill(m, `mode-${m}`, m === 'hard' ? 'Hard' : 'Normal', now === m, () => onPick(m)));
+  if (third) pills.push(pill('normal', third.id, third.label, false, () => third.onPick()));
   return h('div', 'mode-switch', ...pills);
+}
+
+/** Makes the letters smaller until the text fits. Eighteen times "W" is more than two times as wide as a normal name. */
+function fit(e: HTMLElement): void {
+  for (let size = parseFloat(getComputedStyle(e).fontSize); size > 11 && e.scrollWidth > e.clientWidth; size--) e.style.fontSize = `${size - 1}px`;
+}
+
+export const hello = (name: string | null): string => (name ? `Hello, ${name}!` : 'You are the bee!');
+/** Shows the name, and a touch changes it. */
+export function nameButton(online: Online, onTap: () => void): HTMLButtonElement {
+  const name = h('bdi', '', online.name ?? '…');
+  // The page gets this button a moment later, and only then it has a size.
+  queueMicrotask(() => fit(name));
+  return button('big honeyed my-name', 'rename', onTap, h('small', '', 'Your bee name'), name);
 }
 
 // ---------- the best bees ----------
@@ -23,12 +39,31 @@ const MEDALS = ['gold', 'silver', 'bronze'];
 
 function line(r: Row): HTMLElement {
   const e = h('li', `best-row ${MEDALS[(r.place ?? 99) - 1] ?? ''}${r.me ? ' me' : ''}`,
-    h('b', 'place', r.place === null ? '…' : String(r.place)), h('span', 'who', r.name), r.me ? h('em', '', 'You') : null, h('strong', '', String(r.score)));
+    h('b', 'place', r.place === null ? '…' : String(r.place)), h('bdi', 'who', r.name), r.me ? h('em', '', 'You') : null, h('strong', '', String(r.score)));
   e.dataset.testid = r.me ? 'best-me' : 'best-row';
   return e;
 }
 
-export function boardPage(on: { mode: DifficultyMode; name: BeeName; load(m: DifficultyMode): Promise<Board | null>; rename(): void; back(): void }): HTMLElement {
+const time = (s: number): string => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`);
+
+/** What the player did on all devices. It also works without the internet. */
+function statsBox(online: Online, save: SaveData): HTMLElement {
+  const s = online.stats;
+  const tiles: [string, string | number, string][] = [
+    ['finished', `${save.finished} of ${LEVEL_COUNT}`, 'Levels finished'], ['won', s.won, 'Levels won'], ['honey', Math.round(save.honey), 'Honey now'],
+    ['bears', s.bears, 'Bears stung'], ['bosses', s.bosses, 'Bosses beaten'], ['time', time(s.seconds), 'Time played'],
+    ['normal', s.normal || '–', 'Best Endless, Normal'], ['hard', s.hard || '–', 'Best Endless, Hard'], ['round', s.round || '–', 'Highest Endless round'],
+  ];
+  const box = h('div', 'stats', ...tiles.map(([id, value, label]) => {
+    const v = h('b', '', String(value));
+    v.dataset.testid = `stat-${id}`;
+    return h('div', 'stat', v, h('span', '', label));
+  }));
+  box.dataset.testid = 'stats';
+  return box;
+}
+
+export function boardPage(on: { mode: DifficultyMode; online: Online; load(m: DifficultyMode): Promise<Board | null>; progress(): SaveData; rename(): void; back(): void }): HTMLElement {
   const box = h('div', 'best');
   box.dataset.testid = 'best';
   let asked = 0;
@@ -44,36 +79,77 @@ export function boardPage(on: { mode: DifficultyMode; name: BeeName; load(m: Dif
     const list = h('ol', 'best-list', ...board.top.map(line));
     const own = board.me && !board.top.some((r) => r.me) ? h('ol', 'best-list own', line(board.me)) : null;
     box.replaceChildren(list, own ?? (board.me ? '' : h('p', 'note', 'Play Endless, and your bee gets a place here.')));
+    box.querySelectorAll<HTMLElement>('.who').forEach(fit);
+  };
+  const showStats = () => {
+    const mine = ++asked, paint = () => { if (mine === asked && box.isConnected) box.replaceChildren(statsBox(on.online, on.progress())); };
+    paint();
+    // The counts of the other iPads come a moment later.
+    void on.online.sync().then(paint);
   };
   void show(on.mode);
   return h('section', 'page levels board',
-    h('header', '', modeSwitch(on.mode, (m) => void show(m)), h('h2', 'ribbon', 'Best bees')),
+    h('header', '', modeSwitch(on.mode, (m) => void show(m), { id: 'my-stats', label: 'My stats', onPick: showStats }), h('h2', 'ribbon', 'Best bees')),
     box,
-    h('footer', '',
-      button('big honeyed my-name', 'rename', on.rename, h('small', '', 'Your bee name'), h('span', '', nameText(on.name))),
-      button('big', 'board-back', on.back, 'Back')),
+    h('footer', '', nameButton(on.online, on.rename), button('big', 'board-back', on.back, 'Back')),
   );
 }
 
 // ---------- the name ----------
-export function namePage(start: BeeName, done: (n: BeeName) => void): HTMLElement {
-  const name: BeeName = [...start];
-  const words = NAME_LISTS.map(() => h('b', 'word-now'));
-  const paint = () => { words.forEach((w, i) => { w.textContent = NAME_LISTS[i]![name[i]!]!; }); };
-  const turn = (i: number, by: number) => { const n = NAME_LISTS[i]!.length; name[i] = (name[i]! + by + n) % n; paint(); };
-  const arrow = (i: number, by: 1 | -1) => {
-    const b = button(`reel-arrow ${by < 0 ? 'before' : 'after'}`, `name-${i}-${by < 0 ? 'before' : 'after'}`, () => turn(i, by), h('i'));
-    b.setAttribute('aria-label', by < 0 ? 'The word before' : 'The next word');
-    return b;
+const PROBLEMS: Record<NameProblem, string> = {
+  short: 'Your name needs 2 letters or more.',
+  long: `Your name can have ${NAME_MOST} letters.`,
+  signs: 'Use letters and numbers only.',
+  digits: 'Not so many numbers, please.',
+  word: 'Please pick another name.',
+};
+
+/**
+ * The player types a name. The keyboard of the iPad covers the lower half, so everything stands at the top.
+ * `code` is for the first start: a second iPad gets the name and the progress with the secret code. Later there is `back`.
+ */
+export function namePage(on: { now: string; done(name: string): void; code?: () => void; back?: () => void }): HTMLElement {
+  const field = h('input', 'name-field');
+  Object.assign(field, { type: 'text', value: on.now, maxLength: NAME_MOST, placeholder: 'Type here', autocomplete: 'off', spellcheck: false, autocapitalize: 'words', enterKeyHint: 'done' });
+  field.setAttribute('autocorrect', 'off');
+  field.setAttribute('aria-label', 'Your bee name');
+  field.dir = 'auto';
+  field.dataset.testid = 'name-field';
+  const text = h('p', 'note code-text');
+  text.setAttribute('role', 'status');
+  const leave = (then: () => void) => { field.blur(); then(); };
+  const send = () => {
+    const name = cleanName(field.value);
+    if (name) leave(() => on.done(name));
+    else paint(true);
   };
+  const ok = button('big play', 'name-ok', send, 'OK');
+  /** While the player types the first letters, the page does not complain yet. */
+  const paint = (strict = false) => {
+    const wrong = nameProblem(field.value), tell = wrong !== null && (strict || wrong !== 'short');
+    ok.disabled = wrong !== null;
+    text.textContent = tell ? PROBLEMS[wrong] : 'Pick a fun name. Do not use your real name.';
+    text.classList.toggle('bad', tell);
+  };
+  field.addEventListener('input', () => paint());
+  field.addEventListener('keydown', (e) => {
+    // Enter also ends a word of a keyboard for Chinese or Japanese. That is not an OK.
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    send();
+  });
+  // Safari can leave the page moved up when the keyboard closes.
+  field.addEventListener('blur', () => { setTimeout(() => window.scrollTo(0, 0), 50); });
+  const dice = button('big honeyed dice', 'name-dice', () => { field.value = randomName(); paint(); }, pic('ui_dice', 'dice-icon'));
+  dice.setAttribute('aria-label', 'A funny name');
   paint();
   return h('section', 'page levels name-page',
     h('h2', 'ribbon', 'What is your bee name?'),
-    h('div', 'reels', ...words.map((w, i) => h('div', 'reel', arrow(i, -1), w, arrow(i, 1)))),
-    h('p', 'note', 'Other players see this name in the list of the best bees.'),
-    h('footer', '',
-      button('big honeyed', 'name-random', () => { name.splice(0, 3, ...randomName()); paint(); }, 'Surprise me'),
-      button('big play', 'name-done', () => done([...name]), 'Done')),
+    h('div', 'name-row', field, dice, ok),
+    text,
+    on.code ? button('big small', 'have-code', () => leave(on.code!), 'I have a code') : null,
+    on.back ? button('big small', 'name-back', () => leave(on.back!), 'Back') : null,
+    flyingBee('bee_idle', 'name-bee'),
   );
 }
 
@@ -152,7 +228,7 @@ export function onlineBlock(online: Online, on: { useCode(): void }): HTMLElemen
       box.replaceChildren(text('Your secret code', note || 'Write it down. It brings your progress to another iPad.', online.code), other(),
         button('big small danger', 'online-delete', ask, 'Delete my online data'));
     } else {
-      box.replaceChildren(text('Your progress on another iPad', note || (online.hasProgress ? 'You get a secret code here as soon as the internet is on.' : 'Finish a level, and you get a secret code here.')), other());
+      box.replaceChildren(text('Your progress on another iPad', note || 'You get a secret code here as soon as the internet is on.'), other());
     }
   };
   const ask = () => {

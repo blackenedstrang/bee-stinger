@@ -1,4 +1,5 @@
 import { freshSave, type SaveData } from '../../src/core/save';
+import { noStats, type Stats } from '../../src/core/stats';
 import { toCloud, type CloudSave } from '../../src/online/merge';
 import worker, { type Env } from '../../src/server/worker';
 import { LocalD1 } from '../../tools/local-api';
@@ -7,6 +8,11 @@ export const cloud = (more: Partial<CloudSave> = {}): CloudSave => {
   const { gen = 0, at = 0, ...save } = more;
   return toCloud({ ...freshSave(), ...(save as Partial<SaveData>) }, gen, at);
 };
+
+export const DEVICE = 'AAAABBBBCCCC';
+export const OTHER = 'DDDDEEEEFFFF';
+/** What a device sends: its save and its counts. */
+export const news = (save: Partial<CloudSave> = {}, stats: Partial<Stats> = {}, device = DEVICE) => ({ save: cloud(save), device, stats: { ...noStats(), ...stats } });
 
 export interface Reply { status: number; body: any; headers: Headers } // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -21,7 +27,7 @@ export async function server(more: Partial<Env> = {}) {
     }), env);
     return { status: r.status, body: await r.json(), headers: r.headers };
   };
-  const join = async (more: Partial<CloudSave> = { finished: 1 }, name = [0, 0, 0]): Promise<string> => (await call('POST', '/api/player', { name, save: cloud(more) })).body.code as string;
+  const join = async (more: Partial<CloudSave> = { finished: 1 }, name = 'Brave Honey Bee'): Promise<string> => (await call('POST', '/api/player', { name, ...news(more) })).body.code as string;
   const rows = (sql: string) => db.sqlite.prepare(sql).all() as Record<string, unknown>[];
   return { db, env, call, join, rows, fetch: ((path: string, init: RequestInit) => worker.fetch(new Request(`https://bee.test${path}`, init), env)) as typeof fetch };
 }

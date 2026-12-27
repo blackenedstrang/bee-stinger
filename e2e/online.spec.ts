@@ -1,16 +1,17 @@
 import type { Page } from '@playwright/test';
 import { IPAD_AIR_3 } from '../playwright.config';
-import { expect, openGame, state, test } from './fixtures';
+import { expect, openGame, state, test, typeName } from './fixtures';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const save = (finished: number, more: Record<string, unknown> = {}) => ({ v: 2, finished, honey: 40, ...more });
-const toLevels = async (page: Page) => {
-  await page.getByTestId('play').tap();
+/** From the title page, or from the page after the name, to the hive. */
+const toHive = async (page: Page) => {
+  if (await page.getByTestId('play').isVisible()) await page.getByTestId('play').tap();
   if (await page.getByTestId('mode-normal').isVisible()) await page.getByTestId('mode-normal').tap();
   for (let i = 0; i < 2; i++) if (await page.getByTestId('story').isVisible()) { await page.waitForTimeout(600); await page.getByTestId('story').tap(); }
-  await page.getByTestId('levels').tap();
 };
+const toLevels = async (page: Page) => { await toHive(page); await page.getByTestId('levels').tap(); };
 const shot = (page: Page, name: string) => page.screenshot({ path: `e2e/shots/${name}.jpg`, type: 'jpeg', quality: 80, scale: 'css' });
 const finished = (page: Page) => page.evaluate(() => (window as any).__bee.store.data.finished as number);
 /** Wins the running level at once. */
@@ -21,6 +22,57 @@ const win = async (page: Page, n: number) => {
   await page.getByTestId('done-map').tap({ timeout: 15_000 });
   await expect(page.getByTestId('levels')).toBeVisible();
 };
+
+test('a new player types a name, and it stands on the title page and in the list of the best bees', async ({ page }) => {
+  test.setTimeout(120_000);
+  // A player of version 2.0 has a save and no name yet. The game asks for it one time.
+  await openGame(page, save(10), null);
+  await page.getByTestId('play').tap();
+  const field = page.getByTestId('name-field'), ok = page.getByTestId('name-ok'), hint = page.getByText('Do not use your real name.');
+  await expect(hint).toBeVisible();
+  await expect(ok).toBeDisabled();
+  // The keyboard of the iPad covers the lower half: everything that the player needs stands above it.
+  for (const id of ['name-field', 'name-dice', 'name-ok', 'have-code']) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.y + b.height, id).toBeLessThan(345); expect(b.height, id).toBeGreaterThanOrEqual(60); }
+  expect(await field.evaluate((e: HTMLInputElement) => [parseFloat(getComputedStyle(e).fontSize) >= 16, getComputedStyle(e).userSelect, e.autocomplete, e.autocapitalize, e.spellcheck, e.getAttribute('autocorrect')]))
+    .toEqual([true, 'text', 'off', 'words', false, 'off']);
+  await field.tap();
+  await page.keyboard.type('5tupid');
+  await expect(page.getByText('Please pick another name.')).toBeVisible();
+  await expect(ok).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(field).toBeVisible();
+  await field.fill('');
+  // The dice fills in a name that is good.
+  await page.getByTestId('name-dice').tap();
+  expect(await field.inputValue()).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+ [A-Z][a-z]+$/);
+  await expect(ok).toBeEnabled();
+  await field.fill('');
+  await field.tap();
+  // Each of these letters is also a key of the game.
+  await page.keyboard.type('Jade  PWas Keks');
+  expect(await field.inputValue()).toBe('Jade  PWas Keks');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('levels')).toBeVisible();
+  expect(await page.evaluate(() => [scrollX, scrollY, document.documentElement.scrollTop, document.body.scrollTop])).toEqual([0, 0, 0, 0]);
+  await expect.poll(() => page.evaluate(() => (window as any).__bee.online.code)).toMatch(/^BEE-/);
+  await page.evaluate(() => (window as any).__bee.online.score('normal', 432, 1));
+  await page.reload();
+  await expect(page.getByText('Hello, Jade PWas Keks!')).toBeVisible({ timeout: 40_000 });
+  await page.getByTestId('play').tap();
+  await page.getByTestId('levels').tap();
+  await page.getByTestId('best-bees').tap();
+  await expect(page.getByTestId('best-me')).toContainText('Jade PWas Keks', { timeout: 15_000 });
+});
+
+test('after a change of the height, as with the open keyboard, a typed name still works', async ({ page }) => {
+  await openGame(page);
+  await page.getByTestId('play').tap();
+  await page.setViewportSize({ width: 1112, height: 420 });
+  await shot(page, 'name-420');
+  await page.setViewportSize({ width: 1112, height: 834 });
+  await typeName(page, 'Max');
+  await expect(page.getByTestId('mode-normal')).toBeVisible();
+});
 
 test('a second iPad gets the progress with the code, and both share it', async ({ page, browser }) => {
   test.setTimeout(150_000);
@@ -33,10 +85,9 @@ test('a second iPad gets the progress with the code, and both share it', async (
 
   const second = await (await browser.newContext({ ...IPAD_AIR_3, baseURL: new URL(page.url()).origin })).newPage();
   await openGame(second);
-  await toLevels(second);
-  await expect(second.getByTestId('level-5')).toBeDisabled();
-  await second.getByTestId('settings').tap();
-  await second.getByTestId('use-code').tap();
+  // A new iPad asks for a name. The code brings the name and the progress instead.
+  await second.getByTestId('play').tap();
+  await second.getByTestId('have-code').tap();
   const signs = code.slice(4).replaceAll('-', '');
   // A wrong last sign first: the page says it in plain words.
   for (const s of signs.slice(0, 11) + (signs[11] === 'A' ? 'B' : 'A')) await second.getByTestId(`key-${s}`).tap();
@@ -46,7 +97,10 @@ test('a second iPad gets the progress with the code, and both share it', async (
   await second.getByTestId('code-drop').tap();
   await second.getByTestId(`key-${signs[11]}`).tap();
   await second.getByTestId('code-use').tap();
-  await expect(second.getByTestId('level-5')).toBeEnabled({ timeout: 10_000 });
+  await expect(second.getByTestId('levels')).toBeVisible({ timeout: 10_000 });
+  await second.getByTestId('levels').tap();
+  await expect(second.getByTestId('level-5')).toBeEnabled();
+  expect(await second.evaluate(() => (window as any).__bee.online.name)).toBe('Test Bee');
 
   // The second iPad finishes a level, and the first one has it after its next start.
   await second.getByTestId('hive').tap();
@@ -55,6 +109,8 @@ test('a second iPad gets the progress with the code, and both share it', async (
   await page.reload();
   await expect(page.getByTestId('play')).toBeVisible({ timeout: 40_000 });
   await expect.poll(() => finished(page), { timeout: 10_000 }).toBe(5);
+  // The first iPad won nothing itself, so this win comes from the second one.
+  expect(await page.evaluate(() => { const b = (window as any).__bee; return [b.store.stats.won, b.online.stats.won]; })).toEqual([0, 1]);
 
   // Deleted online data does not come back from the other iPad, and the progress stays on both.
   await toLevels(page);
@@ -68,7 +124,7 @@ test('a second iPad gets the progress with the code, and both share it', async (
   await second.context().close();
 });
 
-test('an endless score stands in the list of the best bees, with a name of the lists', async ({ page }) => {
+test('an endless score stands in the list of the best bees, and the player can change the name', async ({ page }) => {
   test.setTimeout(120_000);
   await openGame(page, save(10));
   await page.evaluate(() => (window as any).__bee.endless(4, 0));
@@ -82,17 +138,20 @@ test('an endless score stands in the list of the best bees, with a name of the l
   await expect(me).toContainText('540', { timeout: 15_000 });
   await expect(me).toContainText('You');
   await page.getByTestId('rename').tap();
-  const word = page.locator('.word-now').nth(1), before = await word.innerText();
-  await page.getByTestId('name-1-after').tap();
-  await expect(word).not.toHaveText(before);
-  const name = (await page.locator('.word-now').allInnerTexts()).join(' ');
+  await expect(page.getByTestId('name-field')).toHaveValue('Test Bee');
+  await page.getByTestId('name-dice').tap();
+  const name = await page.getByTestId('name-field').inputValue();
   await shot(page, 'online-name');
-  await page.getByTestId('name-done').tap();
+  await page.getByTestId('name-ok').tap();
   await expect(page.getByTestId('best-me')).toContainText(name, { timeout: 15_000 });
   await shot(page, 'online-best');
   await page.getByTestId('mode-hard').tap();
   await expect(page.getByText('Play Endless')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('best-me')).toHaveCount(0);
+  await page.getByTestId('my-stats').tap();
+  await expect(page.getByTestId('stat-normal')).toHaveText('540');
+  await expect(page.getByTestId('stat-hard')).toHaveText('–');
+  await shot(page, 'online-stats');
   // All buttons of the page are large enough for a finger.
   for (const b of await page.locator('.pages button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(60);
   await page.getByTestId('board-back').tap();
@@ -104,11 +163,16 @@ test('a visitor sends nothing, and the store of the service worker never holds a
   page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.method()); });
   await openGame(page);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await toLevels(page);
+  await page.getByTestId('play').tap();
+  await expect(page.getByTestId('name-field')).toBeVisible();
   await page.waitForTimeout(1500);
   expect(calls).toEqual([]);
+  await typeName(page, 'Max');
+  await expect.poll(() => calls).toEqual(['POST']);
+  await toHive(page);
+  await page.getByTestId('levels').tap();
   await page.getByTestId('best-bees').tap();
-  await expect.poll(() => calls).toEqual(['GET']);
+  await expect.poll(() => calls).toContain('GET');
   const stored = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)))).flat());
   expect(stored.length).toBeGreaterThan(5);
   expect(stored.filter((u) => u.includes('/api/'))).toEqual([]);

@@ -17,10 +17,25 @@ export const test = base.extend<{ clean: { errors: string[]; foreign: string[]; 
 });
 export { expect };
 
-export async function openGame(page: Page, save?: Record<string, unknown>): Promise<void> {
-  if (save) await page.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('bee-stinger-save-v2', JSON.stringify(s)); sessionStorage.setItem('seeded', '1'); } }, save);
+/** With a save, the player also has a name already. `name` null is a player of version 2.0, who has none. */
+export async function openGame(page: Page, save?: Record<string, unknown>, name: string | null = 'Test Bee'): Promise<void> {
+  if (save) {
+    await page.addInitScript(([s, n]) => {
+      if (sessionStorage.getItem('seeded')) return;
+      localStorage.setItem('bee-stinger-save-v2', JSON.stringify(s));
+      if (n) localStorage.setItem('bee-stinger-online-v1', JSON.stringify({ name: n }));
+      sessionStorage.setItem('seeded', '1');
+    }, [save, name] as const);
+  }
   await page.goto('/?test');
   await expect(page.getByTestId('play')).toBeVisible({ timeout: 40_000 });
+}
+
+/** Types a name with the keyboard, as a new player does after "Play". */
+export async function typeName(page: Page, name: string): Promise<void> {
+  await page.getByTestId('name-field').tap();
+  await page.keyboard.type(name);
+  await page.getByTestId('name-ok').tap();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { freshSave } from '../../src/core/save';
 import { CODE_SIGNS, isCode, makeCode } from '../../src/online/code';
 import { checkCloud, join, merge, sameCloud } from '../../src/online/merge';
-import { isName, NAME_LISTS, nameText, randomName, readName } from '../../src/online/names';
 import { isPossible, ROUND_MOST, ROUND_ONCE } from '../../src/online/score';
 import { buildCourse } from '../../src/sim/course';
 import { endlessLevel } from '../../src/sim/levels';
@@ -43,15 +42,6 @@ describe('recovery code', () => {
     expect(new Set(codes).size).toBe(500);
     expect(new Set(codes.join('').replaceAll('BEE-', '')).size).toBe(33);
     for (const v of ['bee-aaaa-aaaa-aaaa', 'BEE-AAAA-AAAA-AAA0', 'BEE-AAAA-AAAA-AAAAA', ' BEE-AAAA-AAAA-AAAA', 'BEE-AAAA-AAAA-AAAA\n', null, 5]) expect(isCode(v)).toBe(false);
-  });
-});
-
-describe('names', () => {
-  it('are single words without doubles, and each name leads back to its places', () => {
-    for (const l of NAME_LISTS) { expect(new Set(l).size).toBe(l.length); for (const w of l) expect(w).toMatch(/^[A-Z][a-z]+$/); }
-    expect(nameText([0, 0, 0])).toBe('Brave Honey Bee');
-    for (let i = 0; i < 100; i++) { const n = randomName(); expect(isName(n)).toBe(true); expect(readName(nameText(n))).toEqual(n); }
-    for (const t of ['Brave Honey', 'Brave Honey Bee Bee', 'Bad Honey Bee', '', null]) expect(readName(t)).toBe(null);
   });
 });
 

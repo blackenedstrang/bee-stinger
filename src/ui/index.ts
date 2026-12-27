@@ -7,7 +7,7 @@ import type { Input } from '../sim/types';
 import { createPad, type GrabState } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
-import { boardPage, codePage, namePage, type CodePage } from './online';
+import { boardPage, codePage, hello, namePage, type CodePage } from './online';
 import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
 import { runStory, type StoryRun } from './story';
 
@@ -65,9 +65,12 @@ type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'board' | 
 
 const playing = (s: Screen) => s === 'game' || s === 'hive';
 
+const isField = (e: Event) => e.target instanceof HTMLInputElement;
+
 /** Nothing on the page may zoom, scroll, select or open a menu. */
 function lockPage(): void {
-  const stop = (e: Event) => e.preventDefault();
+  // The field for the name needs its own touches, for example to paste or to move the cursor.
+  const stop = (e: Event) => { if (!isField(e)) e.preventDefault(); };
   for (const type of ['touchmove', 'gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu', 'selectstart', 'dragstart']) {
     document.addEventListener(type, stop, { passive: false });
   }
@@ -122,19 +125,30 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     play.hidden = !(playing(next) || next === 'pause');
     play.classList.toggle('frozen', next === 'pause');
     pages.replaceChildren(...(page ? [page] : []));
+    // The keyboard of the iPad can move the page.
+    window.scrollTo(0, 0);
   }
 
   function showTitle(): void {
-    go('title', titlePage(() => {
+    // The very first start asks for a name, then for the difficulty.
+    const askMode = () => {
+      if (store.data.finished > 0) { actions.play(); return; }
+      go('mode', modePage((m) => {
+        store.data.mode = m;
+        store.write();
+        actions.play();
+      }));
+    };
+    const askName = () => go('name', namePage({
+      now: '',
+      done: (name) => { online.setName(name); askMode(); },
+      code: () => showCode(askName, askMode),
+    }));
+    go('title', titlePage(online.name, () => {
       audio.unlock();
       audio.music('title');
-      if (store.data.finished === 0) {
-        go('mode', modePage((m) => {
-          store.data.mode = m;
-          store.write();
-          actions.play();
-        }));
-      } else actions.play();
+      if (online.name) askMode();
+      else askName();
     }, () => go('versions', versionsPage(showTitle))));
   }
 
@@ -155,16 +169,22 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   function showBoard(mode: DifficultyMode): void {
     go('board', boardPage({
       mode,
-      name: online.name,
+      online,
       load: (m) => { mode = m; return online.board(m); },
-      rename: () => go('name', namePage(online.name, (n) => { online.rename(n); showBoard(mode); })),
+      progress: () => store.data,
+      rename: () => showName(() => showBoard(mode)),
       back: showLevels,
     }));
   }
 
+  /** Changes the name later on. */
+  function showName(back: () => void): void {
+    go('name', namePage({ now: online.name ?? '', done: (name) => { online.setName(name); back(); }, back }));
+  }
+
   let codeKeys: CodePage | null = null;
-  function showCode(): void {
-    codeKeys = codePage({ use: (code) => online.useCode(code), back: showSettings, done: showLevels });
+  function showCode(back: () => void, done: () => void): void {
+    codeKeys = codePage({ use: (code) => online.useCode(code), back, done });
     go('code', codeKeys.el);
   }
 
@@ -185,7 +205,8 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       openAll() { store.data.openAll = true; store.write(); },
       reset() { store.reset(); },
       back: showLevels,
-      useCode: showCode,
+      useCode: () => showCode(showSettings, showLevels),
+      rename: () => showName(showSettings),
     }));
   }
 
@@ -256,7 +277,8 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   });
 
   window.addEventListener('keydown', (e) => {
-    if (upright.matches) return;
+    // Letters that the player types into the name are no keys of the game.
+    if (upright.matches || isField(e)) return;
     if (story) {
       if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
         e.preventDefault();
@@ -273,7 +295,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     }
     if (pad.key(e, true, playing(screen))) e.preventDefault();
   });
-  window.addEventListener('keyup', (e) => { pad.key(e, false, playing(screen)); });
+  window.addEventListener('keyup', (e) => { if (!isField(e)) pad.key(e, false, playing(screen)); });
 
   showTitle();
 
@@ -333,6 +355,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       audio.setMusic(store.data.settings.music);
       audio.setSound(store.data.settings.sound);
       if (screen === 'hive') hud.hive(pots);
+      else if (screen === 'title') pages.querySelector('.subtitle')!.textContent = hello(online.name);
       // A question that waits for an answer stays open.
       else if (screen === 'levels' && shown !== JSON.stringify(store.data)) showLevels();
       else if (screen === 'settings' && !pages.querySelector('.question')) showSettings();

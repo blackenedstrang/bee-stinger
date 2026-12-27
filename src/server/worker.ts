@@ -2,20 +2,22 @@
  * The online part of the game on Cloudflare Workers: progress and the list of the best bees.
  * Only /api/* runs this code. All other addresses are static files.
  *
- *   POST   /api/player              makes a player           { name, save }           -> 201 { code, name, save }
- *   PUT    /api/progress      code  stores and merges        { save }                 -> { name, save }
+ *   POST   /api/player              makes a player           { name, save, device, stats } -> 201 { code, name, save, others }
+ *   PUT    /api/progress      code  stores and merges        { save, device, stats }  -> { name, save, others }
  *   PUT    /api/name          code  changes the name         { name }                 -> { name }
  *   POST   /api/scores        code  sends an endless score   { mode, score, round, version } -> { best }
  *   GET    /api/scores?mode=        the 20 best              code only for the own place -> { top, me }
- *   POST   /api/recover       code  one more device joins    { save, leave? }         -> { name, save }
+ *   POST   /api/recover       code  one more device joins    { save, device, stats, leave? } -> { name, save, others }
  *   DELETE /api/player        code  deletes everything of the player                  -> { deleted }
  *
+ * "stats" is what this one device counted, and "others" is what all other devices of the player counted together.
  * "code" is the recovery code in the header "Authorization: Bearer BEE-XXXX-XXXX-XXXX". It never stands in an address.
  * This code writes no log and stores no address of a visitor.
  */
-import { isCode, makeCode } from '../online/code';
-import { checkCloud, hasProgress, join, merge, type CloudSave } from '../online/merge';
-import { isName, nameText, readName } from '../online/names';
+import { anyStats, BESTS, checkStats, noStats, readStats, STAT_KEYS, SUMS, type Stats } from '../core/stats';
+import { isCode, isDevice, makeCode } from '../online/code';
+import { checkCloud, join, merge, type CloudSave } from '../online/merge';
+import { cleanName } from '../online/names';
 import { isMode, isPossible } from '../online/score';
 import { SCHEMA } from './schema';
 
@@ -44,6 +46,8 @@ const BODY_MOST = 4096;
 const TOP = 20;
 /** The own place is counted up to here, so one look at the list never reads the whole table. */
 const PLACE_MOST = 1000;
+/** Nobody has so many iPads. The limit stops a program that fills the database with devices. */
+const DEVICES_MOST = 40;
 
 const HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -102,6 +106,20 @@ function readSave(v: unknown): CloudSave {
   return { ...save, at: Math.min(save.at, Date.now()) };
 }
 
+/** What one device counted. */
+interface Count { device: string; stats: Stats }
+function readCount(body: Record<string, unknown>): Count {
+  const stats = checkStats(body.stats);
+  if (!stats || !isDevice(body.device)) throw bad();
+  return { device: body.device, stats };
+}
+/** The game checks the name with the same rules, so this only stops other programs, and a game with an older list of bad words. */
+function readName(v: unknown): string {
+  const name = cleanName(v);
+  if (!name) throw typeof v === 'string' ? new Refuse(400, 'bad_name') : bad();
+  return name;
+}
+
 function codeOf(request: Request): string | null {
   const code = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
   return isCode(code) ? code : null;
@@ -126,13 +144,31 @@ async function limit(limiter: Limiter | undefined, key: string): Promise<void> {
 
 async function newPlayer({ env, db, body, visitor }: Call): Promise<Response> {
   await limit(env.LIMIT_KEYS, `new ${visitor}`);
-  const save = readSave(body.save);
-  if (!isName(body.name) || !hasProgress(save)) throw bad();
+  const save = readSave(body.save), count = readCount(body), name = readName(body.name);
   await limit(env.LIMIT_NEW, 'all');
-  const code = makeCode(), name = nameText(body.name), now = Date.now();
-  await db.prepare('INSERT INTO players (id, code_hash, name, save, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), await sha256(code), name, JSON.stringify(save), now, now).run();
-  return answer({ code, name: body.name, save }, 201);
+  const code = makeCode(), id = crypto.randomUUID(), now = Date.now();
+  await db.batch([
+    db.prepare('INSERT INTO players (id, code_hash, name, save, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, await sha256(code), name, JSON.stringify(save), now, now),
+    ...counting(db, id, save.gen, count),
+  ]);
+  return answer({ code, name, save, others: noStats() }, 201);
+}
+
+/** Within one number of deletions a count only grows. A higher number starts again. Equal counts write nothing. */
+const KEEP_COUNT = `INSERT INTO stats (player_id, device, gen, ${STAT_KEYS.join(', ')})
+  SELECT ?, ?, ?, ${STAT_KEYS.map(() => '?').join(', ')} WHERE (SELECT count(*) FROM stats WHERE player_id = ? AND device <> ?) < ${DEVICES_MOST}
+  ON CONFLICT (player_id, device) DO UPDATE SET ${STAT_KEYS.map((k) => `${k} = iif(excluded.gen > stats.gen, excluded.${k}, max(stats.${k}, excluded.${k}))`).join(', ')}, gen = excluded.gen
+  WHERE excluded.gen > stats.gen OR (excluded.gen = stats.gen AND (${STAT_KEYS.map((k) => `excluded.${k} > stats.${k}`).join(' OR ')}))`;
+const counting = (db: Database, id: string, gen: number, { device, stats }: Count): Statement[] =>
+  (anyStats(stats) ? [db.prepare(KEEP_COUNT).bind(id, device, gen, ...STAT_KEYS.map((k) => stats[k]), id, device)] : []);
+
+const OTHERS = `SELECT ${[...SUMS.map((k) => `sum(${k}) AS ${k}`), ...BESTS.map((k) => `max(${k}) AS ${k}`)].join(', ')} FROM stats WHERE player_id = ? AND gen = ? AND device <> ?`;
+/** Stores the count of this device and answers with everything that the game needs. */
+async function saved(db: Database, { player, save }: { player: Player; save: CloudSave }, count: Count, counts: boolean): Promise<Response> {
+  if (counts) for (const c of counting(db, player.id, save.gen, count)) await c.run();
+  const others = await db.prepare(OTHERS).bind(player.id, save.gen, count.device).first<Record<string, unknown>>();
+  return answer({ name: player.name, save, others: readStats(others) });
 }
 
 /** Brings the copy of the device and the stored copy together. It writes only if something changed. */
@@ -151,15 +187,15 @@ async function store(db: Database, request: Request, device: CloudSave, joins: b
   throw new Refuse(503, 'busy');
 }
 
-const saved = (r: { player: Player; save: CloudSave }) => answer({ name: readName(r.player.name), save: r.save });
-
 async function progress({ request, db, body }: Call): Promise<Response> {
-  return saved(await store(db, request, readSave(body.save), false));
+  const device = readSave(body.save), count = readCount(body), r = await store(db, request, device, false);
+  // A device that does not know about a deletion yet still counts for the deleted progress.
+  return saved(db, r, count, device.gen === r.save.gen);
 }
 
 async function recover({ request, env, db, body, visitor }: Call): Promise<Response> {
   await limit(env.LIMIT_KEYS, `code ${visitor}`);
-  const device = readSave(body.save);
+  const device = readSave(body.save), count = readCount(body);
   if (body.leave !== undefined && !isCode(body.leave)) throw bad();
   const r = await store(db, request, device, true);
   // The device had a player of its own. If no other device uses it, its scores move over and it goes away.
@@ -174,18 +210,18 @@ async function recover({ request, env, db, body, visitor }: Call): Promise<Respo
       ...deletion(db, old.id),
     ]);
   }
-  return saved(r);
+  return saved(db, r, count, true);
 }
 
-async function rename({ request, db, body: { name } }: Call): Promise<Response> {
-  if (!isName(name)) throw bad();
-  const player = await needPlayer(db, request), text = nameText(name);
-  if (text !== player.name) await db.prepare('UPDATE players SET name = ?, updated_at = ? WHERE id = ?').bind(text, Date.now(), player.id).run();
+async function rename({ request, db, body }: Call): Promise<Response> {
+  const name = readName(body.name), player = await needPlayer(db, request);
+  if (name !== player.name) await db.prepare('UPDATE players SET name = ?, updated_at = ? WHERE id = ?').bind(name, Date.now(), player.id).run();
   return answer({ name });
 }
 
 const deletion = (db: Database, id: string) => [
   db.prepare('DELETE FROM scores WHERE player_id = ?').bind(id),
+  db.prepare('DELETE FROM stats WHERE player_id = ?').bind(id),
   db.prepare('DELETE FROM players WHERE id = ?').bind(id),
 ];
 async function remove({ request, db }: Call): Promise<Response> {

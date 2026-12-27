@@ -15,3 +15,8 @@ export function makeCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
   return formCode(Array.from(bytes, (b) => CODE_SIGNS[b & 31]).join(''));
 }
+
+/** A random text for one device, so that the counts of two devices do not mix. It says nothing about the device. */
+const DEVICE = new RegExp(`^[${CODE_SIGNS}]{${CODE_LENGTH}}$`);
+export const isDevice = (v: unknown): v is string => typeof v === 'string' && DEVICE.test(v);
+export const makeDevice = (): string => makeCode().slice(4).replaceAll('-', '');

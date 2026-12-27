@@ -2,7 +2,7 @@
 import { isEndlessOpen, LEVEL_COUNT, LOOK_SPEEDS, type DifficultyMode, type LookSpeed, type SaveData, type Settings } from '../core/save';
 import { button, flyingBee, h, pic } from './dom';
 import { nodeState } from './logic';
-import { bestButton, modeSwitch, onlineBlock } from './online';
+import { bestButton, hello, modeSwitch, nameButton, onlineBlock } from './online';
 import type { Online } from '../online/sync';
 
 /** The worlds of the levels, in order, with the colors of their cards. */
@@ -42,7 +42,7 @@ export function versionsPage(back: () => void): HTMLElement {
   );
 }
 
-export function titlePage(onPlay: () => void, onVersions: () => void): HTMLElement {
+export function titlePage(player: string | null, onPlay: () => void, onVersions: () => void): HTMLElement {
   const name = h('h1', 'name');
   for (const word of ['Bee', 'Stinger']) {
     const w = h('span', 'word', word);
@@ -54,7 +54,7 @@ export function titlePage(onPlay: () => void, onVersions: () => void): HTMLEleme
     h('div', 'rays'), ...bees,
     h('div', 'hero', pic('logo_bee', 'logo')),
     name,
-    h('p', 'subtitle', 'You are the bee!'),
+    h('p', 'subtitle', hello(player)),
     button('big play', 'play', onPlay, h('span', 'pulse', h('i', 'triangle'), 'Play')),
     button('version-chip', 'versions', onVersions, `v${__VERSION__}`),
   );
@@ -123,6 +123,7 @@ export interface SettingsActions {
   reset(): void;
   back(): void;
   useCode(): void;
+  rename(): void;
 }
 
 const SPEED_NAMES: Record<LookSpeed, [string, string]> = { 0.6: ['slow', 'Slow'], 1: ['normal', 'Normal'], 1.5: ['fast', 'Fast'] };
@@ -185,7 +186,7 @@ export function settingsPage(save: SaveData, online: Online, on: SettingsActions
 
   return h('section', 'page settings-page',
     h('div', 'panel',
-      h('header', '', h('h2', '', 'Settings'), button('big small honeyed', 'back', () => on.back(), 'Done')),
+      h('header', '', h('h2', '', 'Settings'), nameButton(online, on.rename), button('big small honeyed', 'back', () => on.back(), 'Done')),
       h('div', 'switches', ...switches, look),
       onlineBlock(online, on),
       tools,
