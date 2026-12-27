@@ -1,65 +1,91 @@
-/** Touch stick, three buttons and the keyboard. All of them write into one Controls object. */
+/** Floating stick on the left, drag to look everywhere else, four buttons in the right corner, and the keyboard. */
+import type { Input } from '../sim/types';
 import { h, pic, setArt } from './dom';
-import { followThumb, slideTarget, stickValue, type ButtonSpot } from './logic';
-import type { Controls } from './index';
+import { BUTTONS, followThumb, lookTurn, stickValue, type ActionKey } from './logic';
 
 const RADIUS = 72;
 const DEAD = 0.12;
-type Key = 'up' | 'sting' | 'sticky';
+/** A finger on a button turns the view only after it has moved this far, so a press does not shake the view. */
+const SLOP = 8;
+/** Turn of the arrow keys for one step of the game, at 60 steps a second. */
+const KEY_TURN = 0.04;
 
-const KEYS: Record<string, 'left' | 'right' | 'down' | Key> = {
-  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down',
-  ArrowUp: 'up', KeyW: 'up', Space: 'up', KeyJ: 'sting', KeyX: 'sting', KeyK: 'sticky', KeyC: 'sticky',
+type KeyName = 'left' | 'right' | 'forward' | 'back' | 'turnLeft' | 'turnRight' | ActionKey;
+
+const KEYS: Record<string, KeyName> = {
+  KeyA: 'left', KeyD: 'right', KeyW: 'forward', KeyS: 'back',
+  ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'turnLeft', ArrowRight: 'turnRight',
+  Space: 'up', KeyJ: 'sting', KeyK: 'honey', KeyE: 'grab',
 };
+
+const LOOK: Record<ActionKey, [art: string, label: string]> = {
+  sting: ['ui_sting', 'Sting'], up: ['ui_fly', 'Up'], honey: ['ui_sticky', 'Honey'], grab: ['ui_grab', 'Grab'],
+};
+
+export type GrabState = 'none' | 'take' | 'throw';
 
 export interface Pad {
   el: HTMLElement;
-  controls: Controls;
-  release(): void;
+  /** Call once for each step of the game. The collected turn of the view starts again at 0. */
+  read(): Input;
   /** Returns true if the key belongs to the pad. `active` is false outside the game. */
   key(e: KeyboardEvent, down: boolean, active: boolean): boolean;
-  setIcons(canFly: boolean, shooting: boolean): void;
-  setSticky(shown: boolean, enough: boolean): void;
+  release(): void;
+  setGrab(state: GrabState): void;
+  setHoney(shown: boolean, enough: boolean): void;
+  setFly(canFly: boolean): void;
+  /** The look settings: speed 0.6, 1 or 1.5, and swapped up and down. */
+  setLook(speed: number, swapY: boolean): void;
+}
+
+interface Finger {
+  /** The button that this finger holds, if it landed on one. */
+  key: ActionKey | null;
+  /** A click of the left mouse button on the view stings. */
+  mouse: boolean;
+  x: number; y: number;
+  moved: number;
 }
 
 export function createPad(): Pad {
-  const controls: Controls = { x: 0, y: 0, up: false, sting: false, sticky: false };
-
   const knob = h('div', 'knob');
-  const base = h('div', 'base', h('i', 'arrow left'), h('i', 'arrow right'), knob);
+  const base = h('div', 'base', h('i', 'arrow left'), h('i', 'arrow right'), h('i', 'arrow up'), h('i', 'arrow down'), knob);
   const zone = h('div', 'stickzone', base);
   zone.dataset.testid = 'stick';
+  const view = h('div', 'lookzone');
 
-  const make = (key: Key, art: string, label: string) => {
+  const buttons = BUTTONS.map(({ key, size, right, bottom }) => {
+    const [art, label] = LOOK[key];
     const icon = pic(art, 'icon');
     const b = h('button', `act act-${key}`, h('span', 'face', icon, h('span', 'fallback', label)));
     b.type = 'button';
     b.dataset.testid = `btn-${key}`;
     b.setAttribute('aria-label', label);
+    b.style.width = b.style.height = `${size}px`;
+    b.style.right = `calc(${right - size / 2}px + var(--sar))`;
+    b.style.bottom = `calc(${bottom - size / 2}px + var(--sab))`;
     return { key, el: b, icon };
-  };
-  const buttons = [make('up', 'ui_fly', 'Up'), make('sting', 'ui_sting', 'Sting'), make('sticky', 'ui_sticky', 'Honey')];
-  const el = h('div', 'pad', zone, ...buttons.map((b) => b.el));
+  });
+  const button = (key: ActionKey) => buttons.find((b) => b.key === key)!;
+  button('grab').el.hidden = true;
+  const el = h('div', 'pad', view, zone, ...buttons.map((b) => b.el));
 
   let stick: { id: number; cx: number; cy: number; x: number; y: number } | null = null;
-  const held = new Map<number, { home: Key; now: Key | null }>();
+  const fingers = new Map<number, Finger>();
+  /** The one finger that turns the view. */
+  let looker: number | null = null;
+  const turn = { x: 0, y: 0 };
+  let speed = 1;
+  let swapY = false;
   const keys = new Set<string>();
+  /** Presses since the last read, so that a very short tap is not lost. */
+  const tapped = new Set<KeyName>();
 
-  function update(): void {
-    let x = stick?.x ?? 0;
-    let y = stick?.y ?? 0;
-    const down: Record<string, boolean> = {};
-    for (const code of keys) down[KEYS[code]] = true;
-    x += (down.right ? 1 : 0) - (down.left ? 1 : 0);
-    y += down.down ? 1 : 0;
-    controls.x = Math.max(-1, Math.min(1, x));
-    controls.y = Math.max(-1, Math.min(1, y));
-    const touched = new Set([...held.values()].map((p) => p.now));
-    for (const b of buttons) {
-      const on = touched.has(b.key) || !!down[b.key];
-      controls[b.key] = on;
-      b.el.classList.toggle('pressed', on);
-    }
+  const keyDown = (name: KeyName) => [...keys].some((code) => KEYS[code] === name);
+  const held = (key: ActionKey) => keyDown(key) || [...fingers.values()].some((f) => f.key === key || (key === 'sting' && f.mouse));
+
+  function paint(): void {
+    for (const b of buttons) b.el.classList.toggle('pressed', held(b.key));
   }
 
   // The base and the knob are placed relative to the zone. Without a thumb, the style sheet sets the resting place.
@@ -73,7 +99,7 @@ export function createPad(): Pad {
     // Only the picture stays inside of the screen. The centre is where the thumb landed.
     const fit = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     base.style.left = `${fit(stick.cx, r.left + RADIUS + 16, r.right - RADIUS) - r.left}px`;
-    base.style.top = `${fit(stick.cy, r.top + RADIUS, r.bottom - RADIUS - 16) - r.top}px`;
+    base.style.top = `${fit(stick.cy, r.top + RADIUS + 16, r.bottom - RADIUS - 16) - r.top}px`;
   }
 
   function moveStick(e: PointerEvent): void {
@@ -86,7 +112,6 @@ export function createPad(): Pad {
     stick.y = v.y;
     drawStick();
     knob.style.transform = `translate(${e.clientX - c.x}px, ${e.clientY - c.y}px)`;
-    update();
   }
 
   function capture(target: Element, id: number): void {
@@ -98,10 +123,7 @@ export function createPad(): Pad {
     // A palm that only rests on the stick gives way to the thumb.
     if (stick && (stick.x || stick.y)) return;
     capture(zone, e.pointerId);
-    stick = {
-      id: e.pointerId, x: 0, y: 0,
-      cx: e.clientX, cy: e.clientY,
-    };
+    stick = { id: e.pointerId, x: 0, y: 0, cx: e.clientX, cy: e.clientY };
     moveStick(e);
   });
   zone.addEventListener('pointermove', moveStick);
@@ -109,71 +131,122 @@ export function createPad(): Pad {
     if (e.pointerId !== stick?.id) return;
     stick = null;
     drawStick();
-    update();
   };
 
-  const spots = (): ButtonSpot<Key>[] => buttons.filter((b) => !b.el.hidden).map((b) => {
-    const r = b.el.getBoundingClientRect();
-    return { key: b.key, x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
-  });
-  const endButton = (e: PointerEvent) => {
-    if (held.delete(e.pointerId)) update();
-  };
+  function land(target: Element, e: PointerEvent, key: ActionKey | null): void {
+    e.preventDefault();
+    const mouse = e.pointerType === 'mouse';
+    if (mouse && e.button !== 0) return;
+    capture(target, e.pointerId);
+    fingers.set(e.pointerId, { key, mouse: mouse && !key, x: e.clientX, y: e.clientY, moved: 0 });
+    if (key) tapped.add(key);
+    else {
+      if (mouse) tapped.add('sting');
+      // A finger on the free view is there to look. It takes over from a thumb on a button.
+      const now = looker === null ? undefined : fingers.get(looker);
+      if (!now || now.key) looker = e.pointerId;
+    }
+    paint();
+  }
 
-  for (const b of buttons) {
-    b.el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      capture(b.el, e.pointerId);
-      held.set(e.pointerId, { home: b.key, now: b.key });
-      update();
-    });
-    b.el.addEventListener('pointermove', (e) => {
-      const p = held.get(e.pointerId);
-      if (!p) return;
-      const now = slideTarget(e.clientX, e.clientY, p.now, p.home, spots());
-      if (now !== p.now) {
-        p.now = now;
-        update();
-      }
-    });
+  function drag(e: PointerEvent): void {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const dx = e.clientX - f.x;
+    const dy = e.clientY - f.y;
+    f.x = e.clientX;
+    f.y = e.clientY;
+    f.moved += Math.hypot(dx, dy);
+    if (looker === null && f.moved > SLOP) looker = e.pointerId;
+    if (looker !== e.pointerId) return;
+    const t = lookTurn(dx, dy, speed, swapY);
+    turn.x += t.x;
+    turn.y += t.y;
   }
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-    zone.addEventListener(type, endStick);
-    for (const b of buttons) b.el.addEventListener(type, endButton);
+
+  function lift(e: PointerEvent): void {
+    if (!fingers.delete(e.pointerId)) return;
+    if (looker === e.pointerId) looker = null;
+    paint();
   }
+
+  view.addEventListener('pointerdown', (e) => land(view, e, null));
+  for (const b of buttons) b.el.addEventListener('pointerdown', (e) => land(b.el, e, b.key));
+  for (const target of [view, ...buttons.map((b) => b.el)] as HTMLElement[]) {
+    target.addEventListener('pointermove', drag);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) target.addEventListener(type, lift);
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) zone.addEventListener(type, endStick);
+
+  /** Lets go of one button, also of the fingers that still rest on it. */
+  function drop(key: ActionKey): void {
+    for (const f of fingers.values()) if (f.key === key) f.key = null;
+    tapped.delete(key);
+    paint();
+  }
+
+  function show(key: ActionKey, shown: boolean): void {
+    const b = button(key).el;
+    if (b.hidden === !shown) return;
+    b.hidden = !shown;
+    if (!shown) drop(key);
+  }
+
+  const axis = (v: number) => Math.max(-1, Math.min(1, v));
+  const pressed = (key: ActionKey) => held(key) || tapped.has(key);
 
   return {
     el,
-    controls,
-    release() {
-      stick = null;
-      held.clear();
-      keys.clear();
-      drawStick();
-      update();
+    read() {
+      const way = (plus: KeyName, minus: KeyName) => (keyDown(plus) ? 1 : 0) - (keyDown(minus) ? 1 : 0);
+      const input: Input = {
+        x: axis((stick?.x ?? 0) + way('right', 'left')),
+        // The screen counts y down, the game counts z forward.
+        z: axis(way('forward', 'back') - (stick?.y ?? 0)),
+        lookX: turn.x + way('turnLeft', 'turnRight') * KEY_TURN * speed,
+        lookY: turn.y,
+        up: pressed('up'), sting: pressed('sting'), honey: pressed('honey'), grab: pressed('grab'),
+      };
+      turn.x = turn.y = 0;
+      tapped.clear();
+      return input;
     },
     key(e, down, active) {
-      if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey) return false;
+      const name = KEYS[e.code];
+      if (!name || e.ctrlKey || e.metaKey || e.altKey) return false;
       if (down && !active) return false;
-      if (down) keys.add(e.code);
-      else keys.delete(e.code);
-      update();
+      if (down) {
+        keys.add(e.code);
+        if (!e.repeat) tapped.add(name);
+      } else keys.delete(e.code);
+      paint();
       return true;
     },
-    setIcons(canFly, shooting) {
-      setArt(buttons[0].icon, canFly ? 'ui_fly' : 'ui_jump');
-      setArt(buttons[1].icon, shooting ? 'ui_shoot' : 'ui_sting');
-      buttons[1].el.classList.toggle('shooting', shooting);
+    release() {
+      stick = null;
+      looker = null;
+      fingers.clear();
+      keys.clear();
+      tapped.clear();
+      turn.x = turn.y = 0;
+      drawStick();
+      paint();
     },
-    setSticky(shown, enough) {
-      const b = buttons[2].el;
-      b.classList.toggle('poor', !enough);
-      if (b.hidden === !shown) return;
-      b.hidden = !shown;
-      if (!shown) {
-        for (const [id, p] of held) if (p.home === 'sticky') held.delete(id);
-        update();
-      }
+    setGrab(state) {
+      show('grab', state !== 'none');
+      if (state !== 'none') setArt(button('grab').icon, state === 'throw' ? 'ui_throw' : 'ui_grab');
+      button('grab').el.classList.toggle('throwing', state === 'throw');
+    },
+    setHoney(shown, enough) {
+      show('honey', shown);
+      button('honey').el.classList.toggle('poor', !enough);
+    },
+    setFly(canFly) {
+      setArt(button('up').icon, canFly ? 'ui_fly' : 'ui_jump');
+    },
+    setLook(s, swap) {
+      speed = s;
+      swapY = swap;
     },
   };
 }

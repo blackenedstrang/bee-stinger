@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
-import { expect, openGame, test } from './fixtures';
+
+import { expect, openGame, state, test } from './fixtures';
 
 /** A new version on the server: only the service worker file changes. */
 const FILE = 'dist/sw.js';
@@ -9,10 +9,9 @@ const publish = (n: number) => writeFileSync(FILE, original.replace("const CACHE
 test.afterEach(() => writeFileSync(FILE, original));
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const state = (page: Page) => page.evaluate(() => (window as any).__bee.state() as any);
 
 test('a new version loads by itself, but not in the middle of a level', async ({ page }) => {
-  await openGame(page, { finished: 3, honey: 40 });
+  await openGame(page, { v: 2, finished: 3, honey: 40 });
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 20_000 }).toBe(true);
   const mark = () => page.evaluate(() => { (window as any).__old = true; });
@@ -25,10 +24,12 @@ test('a new version loads by itself, but not in the middle of a level', async ({
   await back();
   await expect.poll(isOld, { timeout: 20_000 }).toBe(false);
 
-  // In a level it waits until the player is back on the map.
+  // In a level it waits until the player is back in the hive.
   await expect(page.getByTestId('play')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('play').tap();
-  await page.getByTestId('map-level-1').tap();
+  if (await page.getByTestId('mode-normal').isVisible()) await page.getByTestId('mode-normal').tap();
+  await page.getByTestId('levels').tap();
+  await page.getByTestId('level-1').tap();
   await expect.poll(async () => (await state(page))?.n, { timeout: 15_000 }).toBe(1);
   await mark();
   publish(2);

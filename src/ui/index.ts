@@ -1,38 +1,65 @@
-/** The HTML layer above the game canvas. See the "HTML layer" contract in docs/PLAN.md. */
+/** The HTML layer above the 3D view. main.ts gives it the state of the rules and reads the input from it. */
 import './style.css';
 import { audio } from '../audio';
 import type { SaveStore } from '../core/save';
-import { TUNING } from '../core/tuning';
-import { createPad } from './controls';
+import type { Input } from '../sim/types';
+import { createPad, type GrabState } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
-import { donePage, mapPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
+import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
 import { runStory, type StoryRun } from './story';
 
-/** x and y go from -1 to 1. Right and down are positive, as on the screen. */
-export interface Controls { x: number; y: number; up: boolean; sting: boolean; sticky: boolean }
+export type { GrabState } from './controls';
+
 export interface HudState {
-  hearts: number; honey: number; honeyOn: boolean;           // honeyOn false hides honey and the sticky button (level 1)
-  goal: { icon: 'flower' | 'bear'; now: number; need: number } | null;
+  hearts: number;
+  honey: number;
+  /** False hides the honey bar and the Honey button. */
+  honeyOn: boolean;
+  /** False makes the Honey button grey. */
+  honeyReady: boolean;
+  goal: { icon: 'flower' | 'bear' | 'switch'; now: number; need: number } | null;
   boss: { name: string; now: number; max: number } | null;
-  canFly: boolean; shooting: boolean; score: number | null;   // score only in endless mode
+  canFly: boolean;
+  /** Only in endless mode. */
+  score: number | null;
 }
 export interface StoryPage { art: string[]; line: string }    // line is an id in LINES
 export interface UiActions {
-  playLevel(n: number): void; playEndless(): void; pause(): void; resume(): void; restartLevel(): void; quitToMap(): void;
+  /** From the title page, after the difficulty is chosen. Goes to the hive. */
+  play(): void;
+  playLevel(n: number): void;
+  playEndless(): void;
+  pause(): void;
+  /** The page is already back when this is called. */
+  resume(): void;
+  restartLevel(): void;
+  goHome(): void;
 }
 export interface Ui {
-  controls: Controls;
-  showTitle(): void; showMap(): void; showGame(): void;       // showGame hides all pages and shows hearts and controls
-  showPause(): void; hud(s: HudState): void;
+  /** Call once for each step of the game. */
+  read(): Input;
+  showTitle(): void;
+  showLevels(): void;
+  showHive(state: { pots: number }): void;
+  showGame(): void;
+  showPause(): void;
+  hud(s: HudState): void;
+  setAim(on: boolean): void;
+  setBlind(v: number): void;
+  setFast(v: number): void;
+  hurt(): void;
+  setGrab(state: GrabState): void;
   caption(text: string, ms: number, always?: boolean): void;
   banner(text: string): void;                                 // big short text, for example the name of the level
   story(pages: StoryPage[]): Promise<void>;                   // a tap goes on; at most 20 seconds in total
-  levelDone(n: number, next: number | null): Promise<'next' | 'map'>;
+  levelDone(n: number): Promise<void>;
   releaseControls(): void;
 }
 
-type Screen = 'title' | 'versions' | 'mode' | 'map' | 'settings' | 'game' | 'pause' | 'done';
+type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'hive' | 'game' | 'pause' | 'done';
+
+const playing = (s: Screen) => s === 'game' || s === 'hive';
 
 /** Nothing on the page may zoom, scroll, select or open a menu. */
 function lockPage(): void {
@@ -51,12 +78,17 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
   audio.setSound(store.data.settings.sound);
 
   let screen: Screen = 'title';
+  /** Where the pause page goes back to. */
+  let paused: 'hive' | 'game' = 'game';
+  let pots = 0;
   const upright = window.matchMedia('(orientation: portrait)');
   let story: StoryRun | null = null;
 
   const pad = createPad();
-  const hud = createHud(() => pauseGame());
-  const play = h('div', 'play-layer', hud.el, pad.el);
+  const applyLook = () => pad.setLook(store.data.settings.look, store.data.settings.swapY);
+  applyLook();
+  const hud = createHud({ pause: () => pauseGame(), levels: () => showLevels() });
+  const play = h('div', 'play-layer', hud.fx, pad.el, hud.el);
   play.hidden = true;
   const pages = h('div', 'pages');
   const captionText = h('span');
@@ -78,12 +110,12 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
   /** Changes the page. The controls let go, and a running story ends. */
   function go(next: Screen, page: HTMLElement | null): void {
     // A thumb that stays on the stick keeps its hold from one endless round to the next.
-    if (next !== 'game' || screen !== 'game') pad.release();
+    if (next !== screen || !playing(next)) pad.release();
     story?.cancel();
     story = null;
-    if (next !== 'game') hideTexts();
+    if (!playing(next)) hideTexts();
     screen = next;
-    play.hidden = !(next === 'game' || next === 'pause');
+    play.hidden = !(playing(next) || next === 'pause');
     play.classList.toggle('frozen', next === 'pause');
     pages.replaceChildren(...(page ? [page] : []));
   }
@@ -96,19 +128,19 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
         go('mode', modePage((m) => {
           store.data.mode = m;
           store.write();
-          showMap();
+          actions.play();
         }));
-      } else showMap();
+      } else actions.play();
     }, () => go('versions', versionsPage(showTitle))));
   }
 
-  function showMap(): void {
-    audio.music('title');
-    go('map', mapPage(store.data, {
+  function showLevels(): void {
+    go('levels', levelsPage(store.data, {
       level: (n) => actions.playLevel(n),
       endless: () => actions.playEndless(),
       mode: (m) => { store.data.mode = m; store.write(); },
       settings: showSettings,
+      hive: () => actions.goHome(),
     }));
   }
 
@@ -117,22 +149,43 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       toggle(k, on) {
         store.data.settings[k] = on;
         store.write();
-        if (k === 'music') {
-          audio.setMusic(on);
-          if (on) audio.music('title');
-        }
+        applyLook();
+        if (k === 'music') audio.setMusic(on);
         if (k === 'sound') audio.setSound(on);
+      },
+      look(v) {
+        store.data.settings.look = v;
+        store.write();
+        applyLook();
       },
       openAll() { store.data.openAll = true; store.write(); },
       reset() { store.reset(); },
-      back: showMap,
+      back: showLevels,
     }));
   }
 
-  function showGame(): void {
-    if (screen !== 'pause') {
+  function showHive(state: { pots: number }): void {
+    pots = state.pots;
+    if (screen !== 'hive') {
       hud.clear();
-      hideTexts();
+      if (screen !== 'pause') hideTexts();
+    }
+    hud.hive(pots);
+    pad.setGrab('none');
+    pad.setHoney(false, false);
+    pad.setFly(true);
+    go('hive', null);
+    if (upright.matches) queueMicrotask(pauseGame);
+  }
+
+  function showGame(): void {
+    if (screen !== 'pause' || paused !== 'game') {
+      if (screen !== 'game') {
+        hud.clear();
+        hideTexts();
+        pad.setGrab('none');
+      }
+      hud.hive(null);
     }
     go('game', null);
     if (upright.matches) queueMicrotask(pauseGame);
@@ -140,21 +193,23 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
 
   function showPause(): void {
     if (screen === 'pause') return pad.release();
+    paused = screen === 'hive' ? 'hive' : 'game';
     go('pause', pausePage({
       resume: resumeGame,
-      restart() { showGame(); actions.restartLevel(); },
-      quit() { showMap(); actions.quitToMap(); },
+      restart: paused === 'game' ? () => { showGame(); actions.restartLevel(); } : null,
+      quit: paused === 'game' ? () => actions.goHome() : null,
     }));
   }
 
   function pauseGame(): void {
-    if (screen !== 'game' || story) return;
+    if (!playing(screen) || story) return;
     showPause();
     actions.pause();
   }
 
   function resumeGame(): void {
-    showGame();
+    if (paused === 'hive') showHive({ pots });
+    else showGame();
     actions.resume();
   }
 
@@ -186,27 +241,37 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
     }
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (e.repeat) return;
-      if (screen === 'game') pauseGame();
+      if (playing(screen)) pauseGame();
       else if (screen === 'pause') resumeGame();
       return;
     }
-    if (pad.key(e, true, screen === 'game')) e.preventDefault();
+    if (pad.key(e, true, playing(screen))) e.preventDefault();
   });
-  window.addEventListener('keyup', (e) => { pad.key(e, false, screen === 'game'); });
+  window.addEventListener('keyup', (e) => { pad.key(e, false, playing(screen)); });
 
   showTitle();
 
   return {
-    controls: pad.controls,
+    read() {
+      const input = pad.read();
+      if (playing(screen) && !story) return input;
+      return { x: 0, z: 0, lookX: 0, lookY: 0, up: false, sting: false, honey: false, grab: false };
+    },
     showTitle,
-    showMap,
+    showLevels,
+    showHive,
     showGame,
     showPause,
     hud(s) {
       hud.set(s);
-      pad.setIcons(s.canFly, s.shooting);
-      pad.setSticky(s.honeyOn, s.honey >= TUNING.honey.stickyCost);
+      pad.setFly(s.canFly);
+      pad.setHoney(s.honeyOn, s.honeyReady);
     },
+    setAim: (on) => hud.setAim(on),
+    setBlind: (v) => hud.setBlind(v),
+    setFast: (v) => hud.setFast(v),
+    hurt: () => hud.hurt(),
+    setGrab: (state) => pad.setGrab(state),
     caption(text, ms, always = false) {
       if (!text || (!always && !store.data.settings.captions)) return;
       clearTimeout(captionTimer);
@@ -232,8 +297,8 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       await run.done;
       if (story === run) story = null;
     },
-    levelDone(n, next) {
-      return new Promise((resolve) => { go('done', donePage(n, next, resolve)); });
+    levelDone(n) {
+      return new Promise((resolve) => { go('done', donePage(n, () => resolve())); });
     },
     releaseControls: () => pad.release(),
   };

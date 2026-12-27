@@ -1,9 +1,10 @@
 import { ART } from '../art';
 import { audio } from '../audio';
+import { ICONS } from './icons';
 
 /** Data URL of a picture, or '' if the key is missing. */
 export function artUrl(key: string): string {
-  const svg = ART[key]?.svg;
+  const svg = ICONS[key] ?? ART[key]?.svg;
   return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : '';
 }
 

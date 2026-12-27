@@ -1,13 +1,23 @@
 /** The full-screen pages. Each function builds a fresh element. */
-import { isEndlessOpen, LEVEL_COUNT, type SaveData } from '../core/save';
-import type { DifficultyMode } from '../core/tuning';
-import type { Settings } from '../core/types';
+import { isEndlessOpen, LEVEL_COUNT, LOOK_SPEEDS, type DifficultyMode, type LookSpeed, type SaveData, type Settings } from '../core/save';
 import { button, flyingBee, h, pic } from './dom';
 import { nodeState } from './logic';
-import { ENDLESS_SPOT, mapSvg, SPOTS } from './mapArt';
 
-const NAMES = ['Beehive', 'Forest 1', 'Forest 2', 'Forest 3', 'Cave 1', 'Cave 2', 'Cave 3', 'Bear Moon', 'Home'];
-const BOSS_LEVELS = [4, 7, 8, 9];
+/** The worlds of the levels, in order, with the colors of their cards. */
+const WORLDS: [name: string, from: string, to: string][] = [
+  ['Flower Meadow', '#bdf26b', '#ff8fc0'],
+  ['Crystal Cave', '#8ff0ff', '#4a55c8'],
+  ['Night Forest', '#4a63b8', '#141640'],
+  ['Lava Cave', '#ffb02e', '#7a1420'],
+  ['Autumn Forest', '#ffc94d', '#c2471f'],
+  ['Mushroom Cave', '#f07ad0', '#4a2378'],
+  ['Snow Forest', '#f4fdff', '#79b8e8'],
+  ['Jungle', '#5fd36a', '#0c5b48'],
+  ['Bear Moon', '#d9ddf2', '#585a8c'],
+  ['Our Beehive', '#ffe27a', '#e58a0c'],
+];
+/** Cards with a dark picture need white letters. */
+const DARK = new Set([2, 3, 4, 6, 8, 9]);
 
 /** An old version runs in a folder such as /v1.0/. The newest one runs at the main address. */
 export const isOldVersion = /\/v\d+\.\d+\/$/.test(new URL('.', location.href).pathname);
@@ -42,6 +52,7 @@ export function titlePage(onPlay: () => void, onVersions: () => void): HTMLEleme
     h('div', 'rays'), ...bees,
     h('div', 'hero', pic('logo_bee', 'logo')),
     name,
+    h('p', 'subtitle', 'You are the bee!'),
     button('big play', 'play', onPlay, h('span', 'pulse', h('i', 'triangle'), 'Play')),
     button('version-chip', 'versions', onVersions, `v${__VERSION__}`),
   );
@@ -60,46 +71,40 @@ export function modePage(pick: (m: DifficultyMode) => void): HTMLElement {
   return h('section', 'page modes',
     h('h2', 'ribbon', 'How brave are you?'),
     h('div', 'cards', modeButton('normal', () => pick('normal')), modeButton('hard', () => pick('hard'))),
-    h('p', 'note', 'You can change this on the map.'),
+    h('p', 'note', 'You can change this on the Levels page.'),
   );
 }
 
-export interface MapActions {
+export interface LevelsActions {
   level(n: number): void;
   endless(): void;
   mode(m: DifficultyMode): void;
   settings(): void;
+  hive(): void;
 }
 
-export function mapPage(save: SaveData, on: MapActions): HTMLElement {
-  const stage = h('div', 'stage');
-  stage.innerHTML = mapSvg();
-  const place = (e: HTMLElement, [x, y]: readonly [number, number]) => {
-    e.style.left = `${x / 10}%`;
-    e.style.top = `${y / 6.4}%`;
-  };
-  for (let n = 1; n <= LEVEL_COUNT; n++) {
+export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
+  const cards = WORLDS.map(([name, from, to], i) => {
+    const n = i + 1;
     const state = nodeState(save, n);
     const open = state !== 'locked';
-    const b = button(`node ${state}${BOSS_LEVELS.includes(n) ? ' boss-node' : ''}`, `map-level-${n}`, () => on.level(n),
-      h('span', 'disc', open ? String(n) : pic('ui_lock', 'lock')),
-      state === 'done' ? pic('ui_star', 'badge star') : null,
-      BOSS_LEVELS.includes(n) && state !== 'done' ? pic(n === 9 ? 'crown' : 'ui_bear', 'badge') : null,
-      h('span', 'label', NAMES[n - 1]),
+    const b = button(`level ${state}${DARK.has(n) ? ' dark' : ''}`, `level-${n}`, () => on.level(n),
+      h('span', 'number', String(n)),
+      open ? null : pic('ui_lock', 'lock'),
+      state === 'done' ? pic('ui_star', 'done-star') : null,
+      h('span', 'world', name),
     );
+    b.style.background = `linear-gradient(160deg, ${from}, ${to})`;
     b.disabled = !open;
-    b.setAttribute('aria-label', `Level ${n}, ${NAMES[n - 1]}, ${state}`);
-    place(b, SPOTS[n - 1]);
-    stage.append(b);
-  }
+    b.setAttribute('aria-label', `Level ${n}, ${name}, ${state}`);
+    return b;
+  });
   const endlessOpen = isEndlessOpen(save);
-  const endless = button(`node endless ${endlessOpen ? 'open' : 'locked'}`, 'map-endless', () => on.endless(),
-    h('span', 'disc', endlessOpen ? '∞' : pic('ui_lock', 'lock')),
-    h('span', 'label', endlessOpen && save.endlessBest > 0 ? `Endless · best ${save.endlessBest}` : 'Endless'),
+  const endless = button(`level-endless ${endlessOpen ? 'open' : 'locked'}`, 'level-endless', () => on.endless(),
+    endlessOpen ? h('span', 'loop', '∞') : pic('ui_lock', 'lock'),
+    h('span', '', endlessOpen && save.endlessBest > 0 ? `Endless · best ${save.endlessBest}` : 'Endless'),
   );
   endless.disabled = !endlessOpen;
-  place(endless, ENDLESS_SPOT);
-  stage.append(endless);
 
   const modes = h('div', 'mode-switch');
   const pills = (['normal', 'hard'] as const).map((m) => {
@@ -112,25 +117,30 @@ export function mapPage(save: SaveData, on: MapActions): HTMLElement {
     return b;
   });
 
-  return h('section', 'page map',
-    h('header', '', modes, h('h2', 'ribbon', 'Bee Stinger'), button('round gear', 'settings', () => on.settings(), pic('ui_gear'))),
-    h('div', 'board', stage),
+  return h('section', 'page levels',
+    h('header', '', modes, h('h2', 'ribbon', 'Levels'), button('round gear', 'settings', () => on.settings(), pic('ui_gear'))),
+    h('div', 'level-grid', ...cards),
+    h('footer', '', endless, button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'Back to the hive')),
   );
 }
 
 export interface SettingsActions {
-  toggle(k: keyof Settings, on: boolean): void;
+  toggle(k: 'blood' | 'music' | 'sound' | 'captions' | 'swapY', on: boolean): void;
+  look(v: LookSpeed): void;
   openAll(): void;
   reset(): void;
   back(): void;
 }
 
+const SPEED_NAMES: Record<LookSpeed, [string, string]> = { 0.6: ['slow', 'Slow'], 1: ['normal', 'Normal'], 1.5: ['fast', 'Fast'] };
+
 export function settingsPage(save: SaveData, on: SettingsActions): HTMLElement {
-  const rows: [keyof Settings, string, string][] = [
+  const rows: [Exclude<keyof Settings, 'look'>, string, string][] = [
     ['blood', 'Blood', 'Small red drops in fights'],
     ['music', 'Music', 'A tune for each place'],
     ['sound', 'Sound and voices', 'Effects and talking bees'],
     ['captions', 'Captions', 'Show what the bees say'],
+    ['swapY', 'Look up and down is swapped', 'Drag up to look down'],
   ];
   const switches = rows.map(([k, label, hint]) => {
     const b = button('switch', `set-${k}`, () => {
@@ -143,6 +153,17 @@ export function settingsPage(save: SaveData, on: SettingsActions): HTMLElement {
     return b;
   });
 
+  const speeds = LOOK_SPEEDS.map((v) => {
+    const [id, label] = SPEED_NAMES[v];
+    const b = button('pill normal', `look-${id}`, () => {
+      for (const p of speeds) p.setAttribute('aria-pressed', String(p === b));
+      on.look(v);
+    }, label);
+    b.setAttribute('aria-pressed', String(save.settings.look === v));
+    return b;
+  });
+  const look = h('div', 'switch look-speed', h('strong', '', 'Look speed'), h('div', 'mode-switch', ...speeds));
+
   const openAll = button('big small honeyed', 'open-all', () => {
     on.openAll();
     openAll.textContent = 'All levels are open';
@@ -152,7 +173,6 @@ export function settingsPage(save: SaveData, on: SettingsActions): HTMLElement {
 
   const tools = h('div', 'tools');
   const ask = () => {
-    const status = h('p', 'status');
     const reset = button('big small danger', 'reset', () => {
       tools.replaceChildren(
         h('p', 'question', 'Really delete all progress?'),
@@ -166,42 +186,41 @@ export function settingsPage(save: SaveData, on: SettingsActions): HTMLElement {
         button('big small', 'reset-no', ask, 'No, keep it'),
       );
     }, 'Delete progress');
-    tools.replaceChildren(openAll, reset, status);
+    tools.replaceChildren(openAll, reset);
   };
   ask();
 
   return h('section', 'page settings-page',
     h('div', 'panel',
       h('header', '', h('h2', '', 'Settings'), button('big small honeyed', 'back', () => on.back(), 'Done')),
-      h('div', 'switches', ...switches),
+      h('div', 'switches', ...switches, look),
       tools,
     ),
   );
 }
 
-export function pausePage(on: { resume(): void; restart(): void; quit(): void }): HTMLElement {
+/** In the hive there is nothing to start again and nowhere to fly home to, so `restart` and `quit` are null. */
+export function pausePage(on: { resume(): void; restart: (() => void) | null; quit: (() => void) | null }): HTMLElement {
   return h('section', 'page pause-page',
     h('div', 'panel',
       flyingBee('bee_idle', 'pause-bee'),
       h('h2', '', 'Paused'),
       button('big play', 'resume', on.resume, h('i', 'triangle'), 'Go on'),
-      button('big small honeyed', 'restart', on.restart, 'Start again'),
-      button('big small', 'quit', on.quit, 'Map'),
+      on.restart ? button('big small honeyed', 'restart', on.restart, 'Start again') : null,
+      on.quit ? button('big small', 'quit', on.quit, 'Fly home') : null,
     ),
   );
 }
 
-export function donePage(n: number, next: number | null, pick: (w: 'next' | 'map') => void): HTMLElement {
+export function donePage(n: number, home: () => void): HTMLElement {
   const last = n >= LEVEL_COUNT;
+  const name = WORLDS[n - 1]?.[0];
   return h('section', 'page level-done',
     h('div', 'rays'),
     h('div', 'stars', ...[1, 2, 3].map((i) => pic('ui_star', `star star-${i}`))),
-    h('h2', 'ribbon', last ? 'You are the new king!' : `${NAMES[n - 1] ?? `Level ${n}`} done!`),
+    h('h2', 'ribbon', last ? 'You are the new king!' : name ? `${name} done!` : 'Level done!'),
     h('div', 'hero', flyingBee('bee_fly', 'hero-bee'), last ? pic('crown', 'king-crown') : null),
-    h('div', 'row',
-      next === null ? null : button('big play', 'done-next', () => pick('next'), h('i', 'triangle'), 'Next level'),
-      button('big honeyed', 'done-map', () => pick('map'), 'Map'),
-    ),
+    h('div', 'row', button('big play', 'done-map', home, h('i', 'triangle'), 'Fly home')),
   );
 }
 

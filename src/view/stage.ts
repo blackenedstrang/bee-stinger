@@ -1,0 +1,216 @@
+/** Draws the level or the beehive through the eyes of the bee. It reads the rules and changes nothing in them. */
+import * as THREE from 'three';
+import { T } from '../sim/tuning';
+import type { Hive } from '../sim/hive';
+import type { Bee, News } from '../sim/types';
+import type { World } from '../sim/world';
+import type { Body, Model, Pose, Scenery } from './contract';
+import { Effects } from './effects';
+import { makeBee, makeBody, makeBoss, makeFoe } from './models';
+import { makeBouncer, makeBox, makeDoor, makeFlower, makeLever, makePad, makePlate, makePost, makeRing, makeShot } from './props';
+import { makeHive, makeScenery } from './scenery';
+
+type Prop = { root: THREE.Object3D };
+interface Walker { model: Model; x: number; z: number; speed: number; lines: THREE.Object3D[] }
+/** The dark outlines of a character: the meshes that draw only their back side. */
+const outlines = (root: THREE.Object3D): THREE.Object3D[] => { const found: THREE.Object3D[] = []; root.traverse((o) => { if (o instanceof THREE.Mesh && !Array.isArray(o.material) && (o.material as THREE.Material).side === THREE.BackSide) found.push(o); }); return found; };
+const FOV = 72;
+
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly effects = new Effects();
+  private camera = new THREE.PerspectiveCamera(FOV, 4 / 3, 0.06, 420);
+  private scene = new THREE.Scene();
+  private body: Body = makeBody();
+  private scenery: Scenery | null = null;
+  private world: World | null = null;
+  private hive: Hive | null = null;
+  private every: ((time: number) => void)[] = [];
+  private foes = new Map<number, Walker>();
+  /** One model of each kind is made while the level loads, because the first one of a kind takes a moment. */
+  private ready = new Map<string, Model>();
+  /** True while an enemy is in the aim: the bee lifts the stinger. */
+  armed = false;
+  private boss: Walker | null = null;
+  private shots = new Map<number, ReturnType<typeof makeShot>>();
+  private spare = new Map<string, ReturnType<typeof makeShot>[]>();
+  private pose: Pose = { state: 'walk', t: 0, time: 0, speed: 0, flash: 0 };
+  private shadows: THREE.InstancedMesh;
+  private shake = 0; private roll = 0; private lag = 16; private ratio = 1; private frames = 0; private m = new THREE.Matrix4();
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.ratio = Math.min(1.5, window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(this.ratio);
+    host.append(this.renderer.domElement);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.add(this.body.root);
+    this.shadows = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 48);
+    this.shadows.frustumCulled = false;
+    // Draws at once, because a paused game draws no next picture.
+    new ResizeObserver(() => { this.resize(); if (this.scenery) this.renderer.render(this.scene, this.camera); }).observe(host);
+    this.resize();
+  }
+  private resize(): void {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+  private clear(): void {
+    this.scenery?.dispose();
+    for (const w of this.foes.values()) w.model.dispose();
+    this.boss?.model.dispose();
+    for (const m of this.ready.values()) m.dispose();
+    this.ready.clear(); this.armed = false;
+    this.foes.clear(); this.shots.clear(); this.spare.clear(); this.boss = null; this.every = []; this.near = []; this.world = null; this.hive = null;
+    this.effects.clear();
+    this.scene.clear();
+    this.scene.add(this.camera, this.effects.mesh, this.shadows);
+  }
+  private setScenery(s: Scenery): void {
+    this.scenery = s;
+    this.scene.add(s.root);
+    this.scene.fog = new THREE.Fog(s.fog.color, s.fog.near, s.fog.far);
+    this.scene.background = s.fog.color;
+  }
+  /** Things that are only drawn when the bee is near: small things are hard to see from far away, but cost as much as near ones. */
+  private near: { root: THREE.Object3D; far: number }[] = [];
+  private put<P extends Prop>(p: P, at: { x: number; y: number; z: number; yaw?: number }, far = 0): P {
+    if (far) this.near.push({ root: p.root, far });
+    p.root.position.set(at.x, at.y, at.z); if (at.yaw) p.root.rotation.y = at.yaw; this.scene.add(p.root); return p; }
+
+  showHive(hive: Hive): void {
+    this.clear();
+    this.hive = hive;
+    this.setScenery(makeHive(hive));
+    const king = this.put(makeBee(hive.crowned ? 'worker' : 'king'), { x: 0, y: 1.6, z: hive.radius - 3.4 });
+    const pose: Pose = { state: 'wait', t: 0, time: 0, speed: 0, flash: 0 };
+    this.every.push((time) => { pose.time = time; king.pose(pose); });
+    for (let i = 0; i < 6; i++) {
+      const bee = this.put(makeBee(i === 5 ? 'sleepy' : 'worker'), { x: 0, y: 0, z: 0 }), own: Pose = { ...pose, speed: 3 };
+      this.every.push((time) => {
+        const a = time * (0.16 + i * 0.03) * (i % 2 ? 1 : -1) + i * 1.3, r = 7 + (i % 3) * 2.6;
+        bee.root.position.set(Math.cos(a) * r, 3.5 + (i % 4) * 1.5 + Math.sin(time * 1.3 + i) * 0.4, Math.sin(a) * r);
+        bee.root.rotation.y = -a + (i % 2 ? Math.PI : 0);
+        own.time = time + i; bee.pose(own);
+      });
+    }
+  }
+  showWorld(w: World): void {
+    this.clear();
+    this.world = w;
+    this.setScenery(makeScenery(w));
+    const V = this.every;
+    for (const f of w.flowers) {
+      const pad = w.pads.find((q) => Math.abs(q.x - f.x) < q.w / 2 && Math.abs(q.z - f.z) < q.d / 2), cap = w.bouncers.find((q) => Math.hypot(q.x - f.x, q.z - f.z) < 1.6);
+      const under = cap ? cap.y + 0.45 : pad?.y;
+      const p = this.put(makeFlower(w.theme, under !== undefined && f.y > under ? f.y - under : 0), f, 75); V.push((time) => p.set({ full: f.full, time })); }
+    for (const k of w.boxes) { const p = this.put(makeBox(w.theme), k, 60); p.root.rotation.order = 'YXZ'; V.push(() => {
+      if (k.held) {
+        // Between the paws at the lower edge of the view, also when the bee looks up or down.
+        const b = w.bee, c = Math.cos(b.pitch), s = Math.sin(b.pitch), ahead = 1.55 * c + 1.02 * s, y = 1.55 * s - 1.02 * c;
+        p.root.position.set(b.x - Math.sin(b.yaw) * ahead, b.y + T.eye + y, b.z - Math.cos(b.yaw) * ahead); p.root.rotation.set(b.pitch, b.yaw, 0); p.root.scale.setScalar(0.8);
+      } else { p.root.position.set(k.x, k.y, k.z); p.root.rotation.set(0, k.yaw, 0); p.root.scale.setScalar(1); }
+      p.set({ held: k.held, near: !k.held && w.nearBox() === k }); }); }
+    for (const s of w.switches) if (s.kind === 'plate') { const p = this.put(makePlate(), s); V.push(() => p.set({ on: s.on })); } else { const p = this.put(makeLever(), s); V.push((time) => p.set({ on: s.on, time })); }
+    for (const d of w.doors) { const s = w.slice(d.z), p = this.put(makeDoor(w.theme, s.half, Math.min(s.ceil - s.floor, 11)), { x: s.cx, y: s.floor, z: d.z }); V.push((time) => p.set({ open: d.open, need: d.need, time })); }
+    for (const q of w.bouncers) { const p = this.put(makeBouncer(w.theme), q); V.push(() => p.set({ t: q.t })); }
+    for (const r of w.rings) { const p = this.put(makeRing(), r, 85); V.push((time) => p.set({ used: r.used, time })); }
+    for (const q of w.pads) { const p = this.put(makePad(w.theme, q.w, q.d), q); if (q.period) V.push(() => { p.root.position.x = q.x; }); }
+    for (const q of w.posts) { const p = this.put(makePost(w.theme), q, 75); V.push((time) => p.set({ on: q.on, time })); }
+    w.friends.forEach((f, i) => {
+      const bee = this.put(makeBee(i % 4 === 3 ? 'sleepy' : 'worker'), f, 55), own: Pose = { state: 'wait', t: 0, time: 0, speed: 0, flash: 0 };
+      V.push((time) => { if (Math.abs(f.z - w.bee.z) > 60) return; bee.root.position.y = f.y + Math.sin(time * 1.8 + i) * 0.25; bee.root.rotation.y = Math.atan2(-(w.bee.x - f.x), -(w.bee.z - f.z)); own.time = time + i; bee.pose(own); });
+    });
+    for (const kind of ['bear', 'bat', 'baby'] as const) { const m = makeFoe(kind, w.theme); m.root.position.set(0, -50, 0); this.scene.add(m.root); this.ready.set(kind, m); }
+    this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
+  }
+  /** Compiles all materials before the first picture, so that the game does not stop in the middle of a fight. */
+  async warmUp(): Promise<void> { await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined); }
+
+  news(n: News): void {
+    if (n.type === 'burst') this.effects.burst(n.look, n.at);
+    else if (n.type === 'shake') this.shake = Math.max(this.shake, n.power);
+    else if (n.type === 'hurt') this.roll = 0.13;
+  }
+  private walk(w: Walker, o: { x: number; y: number; z: number; yaw: number }, dt: number): void {
+    const v = dt > 0 ? Math.hypot(o.x - w.x, o.z - w.z) / dt : 0;
+    w.speed += (Math.min(20, v) - w.speed) * Math.min(1, dt * 10);
+    w.x = o.x; w.z = o.z;
+    w.model.root.position.set(o.x, o.y, o.z);
+    w.model.root.rotation.y = o.yaw;
+    this.pose.speed = w.speed;
+  }
+  frame(dt: number): void {
+    const w = this.world, bee = (w ?? this.hive)?.bee;
+    if (!bee) return;
+    const time = (w ?? this.hive)!.time;
+    for (const f of this.every) f(time);
+    if (w) for (const q of this.near) q.root.visible = Math.abs(q.root.position.z - bee.z) < q.far;
+    if (w) this.drawWorld(w, dt, time);
+    this.look(bee, dt, time);
+    this.scenery!.update(time, this.camera.position);
+    this.effects.update(dt);
+    // A new size empties the picture, so it must come before the drawing.
+    this.adapt(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+  private drawWorld(w: World, dt: number, time: number): void {
+    const p = this.pose;
+    p.time = time; p.flash = 0; p.attack = undefined;
+    let shade = 0;
+    const shadow = (x: number, z: number, y: number, r: number) => { if (shade < 48) this.shadows.setMatrixAt(shade++, this.m.makeScale(r, 1, r).setPosition(x, y + 0.04, z)); };
+    for (const f of w.foes) {
+      let k = this.foes.get(f.id);
+      if (!k) { const model = this.ready.get(f.kind) ?? makeFoe(f.kind, w.theme); k = { model, x: f.x, z: f.z, speed: 0, lines: outlines(model.root) }; this.ready.delete(f.kind); this.scene.add(k.model.root); this.foes.set(f.id, k); }
+      const away = Math.abs(f.z - w.bee.z), far = away > 75;
+      k.model.root.visible = !far;
+      if (far) continue;
+      for (const l of k.lines) l.visible = away < 40;
+      p.state = f.state; p.t = f.t; p.siren = f.siren;
+      this.walk(k, f, dt);
+      k.model.pose(p);
+      if (f.state !== 'down') shadow(f.x, f.z, w.ground(f.x, f.z), f.kind === 'baby' ? 0.5 : 1.1);
+    }
+    for (const [id, k] of this.foes) if (!w.foes.some((f) => f.id === id)) { this.scene.remove(k.model.root); k.model.dispose(); this.foes.delete(id); }
+    const o = w.boss;
+    this.boss!.model.root.visible = !!o;
+    if (o) {
+      p.state = o.state; p.t = o.t; p.attack = o.attack; p.siren = o.kind === 'siren';
+      // It flashes white right after the hit and then blinks as long as it cannot be hurt.
+      p.flash = o.safe > T.boss.safe - 0.15 ? 1 : o.safe > 0 && Math.sin(time * 26) > 0.2 ? 0.6 : 0;
+      this.walk(this.boss!, o, dt);
+      this.boss!.model.pose(p);
+      if (o.state !== 'down') shadow(o.x, o.z, w.arena.mid.y, 2.2);
+    }
+    for (const k of w.boxes) if (!k.held) shadow(k.x, k.z, w.ground(k.x, k.z), 0.6);
+    this.shadows.count = shade;
+    this.shadows.instanceMatrix.needsUpdate = true;
+    for (const s of w.shots) {
+      let k = this.shots.get(s.id);
+      if (!k) { k = this.spare.get(s.kind)?.pop() ?? makeShot(s.kind); k.root.userData.kind = s.kind; this.scene.add(k.root); this.shots.set(s.id, k); }
+      k.root.position.set(s.x, s.y, s.z);
+      if (s.kind === 'sting') k.root.lookAt(s.x + s.vx, s.y + s.vy, s.z + s.vz);
+      k.set({ r: s.r, time });
+    }
+    for (const [id, k] of this.shots) if (!w.shots.some((s) => s.id === id)) { this.scene.remove(k.root); this.shots.delete(id); const kind = k.root.userData.kind as string; this.spare.set(kind, [...(this.spare.get(kind) ?? []), k]); }
+  }
+  private look(b: Bee, dt: number, time: number): void {
+    const speed = Math.hypot(b.vx, b.vz), cam = this.camera;
+    this.shake = Math.max(0, this.shake - dt * 1.6); this.roll *= Math.max(0, 1 - dt * 5);
+    const s = this.shake * this.shake * 0.35, bob = b.grounded ? Math.sin(time * 11) * 0.045 * Math.min(1, speed / 6) : Math.sin(time * 2.4) * 0.05;
+    cam.position.set(b.x + (Math.random() - 0.5) * s, b.y + T.eye + bob + (Math.random() - 0.5) * s, b.z + (Math.random() - 0.5) * s);
+    const side = b.vx * Math.cos(b.yaw) - b.vz * Math.sin(b.yaw);
+    cam.rotation.set(b.pitch, b.yaw, this.roll - side * 0.006);
+    const fov = FOV + (b.fast > 0 ? 14 : 0);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix(); }
+    this.body.pose({ time, speed, flying: b.flying, stung: b.stung, holding: !!b.held, armed: this.armed || this.world?.phase === 'fight', crowned: this.hive?.crowned ?? false });
+  }
+  /** If the iPad cannot hold 50 pictures a second, the game draws fewer points. */
+  private adapt(dt: number): void {
+    this.lag += (dt * 1000 - this.lag) * 0.03;
+    if (++this.frames < 90) return;
+    if (this.lag > 21 && this.ratio > 0.75) { this.ratio = Math.max(0.75, this.ratio * 0.85); this.renderer.setPixelRatio(this.ratio); this.resize(); this.frames = 0; }
+  }
+}

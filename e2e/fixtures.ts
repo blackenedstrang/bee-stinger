@@ -16,7 +16,23 @@ export const test = base.extend<{ clean: { errors: string[]; foreign: string[] }
 export { expect };
 
 export async function openGame(page: Page, save?: Record<string, unknown>): Promise<void> {
-  if (save) await page.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('bee-stinger-save-v1', JSON.stringify(s)); sessionStorage.setItem('seeded', '1'); } }, save);
+  if (save) await page.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('bee-stinger-save-v2', JSON.stringify(s)); sessionStorage.setItem('seeded', '1'); } }, save);
   await page.goto('/?test');
   await expect(page.getByTestId('play')).toBeVisible({ timeout: 40_000 });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const state = (page: Page) => page.evaluate(() => (window as any).__bee.state() as any);
+/** Starts a level with the robot as the player and waits until it is won. `times` is the speed of the game. */
+export async function robotPlays(page: Page, n: number, times: number, watch?: (s: { zone: number; phase: string; time: number }) => Promise<void>): Promise<{ deaths: number; time: number }> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await page.evaluate(([k, t]) => { const b = (window as any).__bee; if (k! >= 0) b.start(k); b.robot(true, t); }, [n, times]);
+  for (let last = null; ;) {
+    const s = await state(page);
+    if (!s || s.phase === 'done') return last ?? { deaths: 0, time: 0 };
+    last = s;
+    if (s.time > 600) throw new Error(`level ${n} takes too long: ${JSON.stringify(s)}`);
+    await watch?.(s);
+    await page.waitForTimeout(150);
+  }
 }
