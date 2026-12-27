@@ -189,7 +189,7 @@ async function main(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) return; keepScore(); online.flush(); if (!paused) { hold(true); ui.showPause(); } });
   stage.renderer.domElement.addEventListener('webglcontextlost', () => { keepScore(); location.reload(); });
   void navigator.storage?.persist?.().catch(() => false);
-  if ('serviceWorker' in navigator && import.meta.env.PROD) fresh = keepFresh(`${import.meta.env.BASE_URL}sw.js`, () => !!world || !!document.querySelector('.story'));
+  if ('serviceWorker' in navigator && import.meta.env.PROD) fresh = keepFresh(`${import.meta.env.BASE_URL}sw.js`, () => !!world || !!document.querySelector('.story, .code-page'));
 
   // The page with "?test" lets a robot play. It changes nothing for a player.
   if (test) {

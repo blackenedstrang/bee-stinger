@@ -8,6 +8,9 @@ test('starts and plays in the Safari engine', async ({ page }) => {
   if (await page.getByTestId('mode-normal').isVisible()) await page.getByTestId('mode-normal').tap();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'e2e/shots/webkit-hive.jpg', type: 'jpeg', quality: 80 });
+  // The online part also works in this engine.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await expect.poll(() => page.evaluate(() => (window as any).__bee.online.code), { timeout: 15_000 }).toMatch(/^BEE-/);
   await page.getByTestId('levels').tap();
   await page.getByTestId('level-1').tap();
   await expect.poll(async () => (await state(page))?.n, { timeout: 20_000 }).toBe(1);

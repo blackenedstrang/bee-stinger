@@ -101,6 +101,8 @@ export function codePage(on: { use(code: string): Promise<'ok' | 'wrong' | 'offl
     paint();
     say('The bees look for your progress …');
     const r = await on.use(formCode(signs));
+    // The player can leave the page before the answer comes. Then nothing may pull the player out of a level.
+    if (!text.isConnected) return;
     busy = false;
     paint();
     if (r === 'ok') on.done();

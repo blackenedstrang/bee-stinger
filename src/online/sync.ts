@@ -281,6 +281,7 @@ export class Online {
         if (isName(r.body.name)) { this.s.name = r.body.name; this.s.nameSent = true; }
         this.keep();
         this.take(sent, got, true);
+        if (this.open()) this.later(BUNDLE_MS);
         return 'ok';
       } catch { return 'offline'; }
     });
