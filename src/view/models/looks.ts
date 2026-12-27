@@ -91,7 +91,7 @@ export const THEMES: Record<Theme, Look> = {
       k.add(ball([c[0], c[1], c[2] - 0.03 * u], [0.055 * u, 0.055 * u, 0.035 * u], 7, 5), { color: 0xffc62e, bone: B.earR, glow: 0.2 });
     },
   },
-  night: { colors: { fur: 0x4c5590, dark: 0x343a68, light: 0x9aa3da, skin: 0xb98ac0, nose: 0x15162b, iris: 0xffc93a, claw: 0xdfe3ff, bald: true, glare: 0.5 }, dress: (m) => sleepCap(m, 0x7a4fc0, 0xf2efff) },
+  night: { colors: { fur: 0x9aa2e0, dark: 0x6a70b4, light: 0xe2e6ff, skin: 0xb98ac0, nose: 0x15162b, iris: 0xffc93a, claw: 0xdfe3ff, bald: true, glare: 0.5 }, dress: (m) => sleepCap(m, 0x7a4fc0, 0xf2efff) },
   autumn: {
     colors: { fur: 0xb9502a, dark: 0x7f2f18, light: 0xf3bd7c, skin: 0xe88f77, nose: 0x2a120c, iris: 0x4f7a24, claw: 0xf4e2c0 },
     dress: (m) => { leafCrown(m, AUTUMN, 8); if (m.s.bat) return; seed = 5; for (const q of SIDES) for (let i = 0; i < 4; i++) m.k.add(leaf([(0.2 + 0.1 * i) * q, 1.62 - 0.05 * i, -0.12 + 0.1 * (i % 3)], 0.27, 0.085, [-0.5 + 0.35 * i, 0, 0.9 * q]), { color: AUTUMN[(i + (q > 0 ? 1 : 0)) % 4]!, bone: B.chest, line: true }); },
@@ -107,7 +107,7 @@ export const THEMES: Record<Theme, Look> = {
   },
   moon: { colors: { fur: 0x8394bd, dark: 0x5b698f, light: 0xd7e0f5, skin: 0xb9a5d8, nose: 0x232a42, iris: 0x24b8a8, claw: 0xf2f5ff, glare: 0.3 }, glass: [0xa9dcff, 0.2], dress: (m) => helmet(m, 0xf2f4fa, 0xff5548) },
   crystal: {
-    colors: { fur: 0x7d58c9, dark: 0x57389b, light: 0xcdb4f2, skin: 0xe59ad8, nose: 0x24143f, iris: 0x38d6e8, claw: 0xc9f7ff, glare: 0.5, membrane: 0xb07be8 },
+    colors: { fur: 0xf08ac8, dark: 0xb85a9c, light: 0xffe0f2, skin: 0xe59ad8, nose: 0x24143f, iris: 0x38d6e8, claw: 0xc9f7ff, glare: 0.5, membrane: 0xb07be8 },
     dress: (m) => {
       const c = m.s.bat ? back(m) : back(m).slice(0, 5); spikes(m.k, c, { color: 0x5fe3f5, bone: B.chest, glow: 0.45 });
       const h = m.f.H(0.12, 0.33, 0.02); m.k.add(shard(h, 0.055 * m.f.hs, 0.26 * m.f.hs, [0.1, 0, -0.35]), { color: 0xff9af0, bone: B.head, glow: 0.45, gloss: 0.5, line: true });
