@@ -1,4 +1,5 @@
 import type { CDPSession, Page } from '@playwright/test';
+import { Mind, type Seen } from './mind';
 import { Rock, beside, canSting, shotHits, steer, type View } from './pilot';
 
 /**
@@ -79,6 +80,8 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   let i = 0, best = 0, bestAt = 0, deaths = 0, wasGone = false, jumpFrom = 0, waitFrom = 0, tap = 0, stickyAt = 0, boxAt = 0, pushOf = -1, pushDir = 1, foeFrom = 0, foeSkip = 0, foesLeft = 0;
   let last: State | null = null, hearts = 3, sayAt = 0;
   let off = false, batFrom = 0, batSkip = 0, real = 30, lastTick = performance.now();
+  // The planner for the caves of the story. The endless caves have closed gates, so there the robot follows the route and hunts.
+  const mind = new Mind(route, (m) => { if (o.log) console.log(`    ${Math.round((last?.now ?? 0) / 1000)}s ${Math.round(last?.bee.x ?? 0)},${Math.round(last?.bee.y ?? 0)} ${m}`); });
   const limit = o.limitMs ?? 600_000;
   try {
     for (let tick = 0; ; tick++) {
@@ -89,14 +92,19 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       if (!s || s.ended) break;
       last = s;
       const b = s.bee as State['bee'];
-      if (s.now > limit) throw new Error(`${JSON.stringify({ sleeper: s.sleeper, foes: s.enemies, doors: s.doors, boss: s.boss, crates: s.crates, flowers: `${s.flowerCount}/${s.flowerTotal}` })} time limit in level ${s.n} at waypoint ${i}/${route.length} ${JSON.stringify(route[i])} bee ${Math.round(b.x)},${Math.round(b.y)}`);
+      if (s.now > limit) throw new Error(`${JSON.stringify({ sleeper: s.sleeper, foes: s.enemies, doors: s.doors, boss: s.boss, crates: s.crates, flowers: `${s.flowerCount}/${s.flowerTotal}` })} time limit in level ${s.n} goal "${mind.goal}" at waypoint ${i}/${route.length} ${JSON.stringify(route[i])} bee ${Math.round(b.x)},${Math.round(b.y)}`);
       if (s.beeGone && b.hearts <= 0 && !wasGone) { deaths++; if (o.log) console.log(`  died at ${Math.round(b.x)},${Math.round(b.y)} waypoint ${i} fighting ${s.fighting}`); }
-      if (wasGone && !s.beeGone) { best = 0; i = relocate(route, s, i); bestAt = s.now; }
+      if (wasGone && !s.beeGone) { best = 0; i = relocate(route, s, i); bestAt = s.now; mind.forget(); }
       wasGone = s.beeGone;
       if (o.log && s.bee.hearts < hearts) console.log(`  ${Math.round(s.now / 1000)}s hit: ${s.bee.hearts} hearts at ${Math.round(b.x)},${Math.round(b.y)}`, JSON.stringify((s.enemies as State['enemies']).filter((q: P) => Math.hypot(q.x - b.x, q.y - b.y) < 250).map((q: { kind: string; state: string } & P) => `${q.kind} ${q.state} ${Math.round(q.x - b.x)},${Math.round(q.y - b.y)}`)), s.fighting && s.boss ? `boss ${s.boss.lives} ${s.boss.state} ${s.boss.attack} ${Math.round(s.boss.x - b.x)},${Math.round(s.boss.y - b.y)}` : '', JSON.stringify((s.shots as State['shots']).filter((q: P & { kind: string }) => q.kind === 'log')));
       hearts = s.bee.hearts;
       if (o.log && s.now > sayAt) { sayAt = s.now + 20_000; console.log(`  ${Math.round(s.now / 1000)}s chunk ${s.chunk} at ${Math.round(b.x)},${Math.round(b.y)} hearts ${b.hearts} honey ${b.honey} enemies ${s.enemies.length} waypoint ${i} tick ${tick}${s.fighting && s.boss ? ` boss ${s.boss.lives}` : ''}`); }
-      await o.onTick?.(s, i);
+      const plan = !s.canFly && s.n !== 0, shot = performance.now();
+      // A picture takes time. In a cave the robot takes it only on firm ground, and then it looks again.
+      if (!plan || b.grounded || s.beeGone) await o.onTick?.(s, i);
+      const late = performance.now() - shot;
+      lastTick += late;
+      if (plan && late > 40) continue;
       const w: Want = { x: 0, y: 0, up: false, sting: false, sticky: false };
       const press = (hold: number) => (tap === 0 ? ((tap = hold), true) : false);
       const go = (aim: P, slow = 60) => {
@@ -119,6 +127,14 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       const canReach = (q: P) => wayTo(grid, s, beside(q as State['enemies'][number], s as View, rock, world)) !== null;
 
       if (s.beeGone || s.frozen) { /* a scene plays */ }
+      else if (plan) {
+        const t = mind.tick({ ...s, grid } as unknown as Seen);
+        // The stick has a small dead zone, so the thumb goes a bit further than the wish.
+        w.x = Math.abs(t.x) < 0.02 ? 0 : (Math.sign(t.x) * (Math.abs(t.x) * 0.88 + 0.12) * 72) / 66;
+        w.up = t.up;
+        if (t.sting) press(3); else if (t.sticky) press(12);
+        bestAt = s.now;
+      }
       else if (s.fighting && s.boss && s.canFly) fightInTheAir();
       else if (s.fighting && s.boss) fight(s, w, go, press, stickyAt, (t) => { stickyAt = t; });
       else {
@@ -267,7 +283,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       if (i > best || s.fighting) { best = Math.max(best, i); bestAt = s.now; }
       if (s.now - bestAt > 9000 && !s.fighting && !s.beeGone) { bestAt = s.now - 4000; best = 0; const was = i; i = relocate(route, s, i); if (o.log) console.log(`  stuck? waypoint ${was} -> ${i}`, Math.round(b.x), Math.round(b.y), JSON.stringify(route[i])); }
       await touch.send(w);
-      if (!s.canFly || s.frozen || s.beeGone) await page.waitForTimeout(8);
+      if ((!s.canFly && !plan) || s.frozen || s.beeGone) await page.waitForTimeout(8);
     }
   } finally {
     await touch.close();

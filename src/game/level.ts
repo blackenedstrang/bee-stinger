@@ -716,7 +716,7 @@ export class Level implements World {
     const b = this.bee;
     return {
       n: this.run.n, now: this.now, ended: this.ended, frozen: this.frozen, beeGone: this.beeGone, fighting: this.fighting, opened: this.opened, falls: this.falls, score: this.score,
-      bee: { x: b.x, y: b.y, vx: b.vx, vy: b.vy, grounded: b.grounded, facing: b.facing, hearts: b.hearts.now, honey: b.honey.amount, armed: b.armed, safe: b.hearts.isSafe(this.now), safeLeft: b.hearts.safeLeft(this.now), hurtLeft: Math.max(0, b.hurtUntil - this.now) },
+      bee: { x: b.x, y: b.y, vx: b.vx, vy: b.vy, grounded: b.grounded, facing: b.facing, hearts: b.hearts.now, honey: b.honey.amount, armed: b.armed, safe: b.hearts.isSafe(this.now), safeLeft: b.hearts.safeLeft(this.now), hurt: Math.max(0, b.hurtUntil - this.now), ...b.air(this.now) },
       canFly: this.placeAt(b.x) !== 'cave', place: this.placeAt(b.x), dark: this.darkUntil > this.now,
       flowers: this.flowers.map((f) => ({ x: f.x, y: f.y, full: f.full, arena: f.arena })), flowerCount: this.flowerCount, flowerTotal: this.flowerTotal,
       enemies: this.enemies.map((q) => ({ kind: q.kind, x: q.x, y: q.y, vx: q.vx, vy: q.vy, state: q.state, left: q.left, stuck: q.stuck, helper: q.helper, chunk: q.chunk })),
@@ -725,7 +725,7 @@ export class Level implements World {
       posts: this.posts.map((p) => ({ x: p.x, y: p.y, on: p.on })), warn: this.diff.warn, speed: this.diff.speed,
       spikes: this.spikes.map((k) => ({ x: k.x, y: k.y })),
       crates: this.crates.map((c) => ({ x: c.x, y: c.y, chunk: c.chunk })),
-      platforms: this.platforms.map((p) => ({ x: p.body.x, y: p.body.y, w: p.spot.w, on: p.on, vx: p.body.velocity.x, vy: p.body.velocity.y })),
+      platforms: this.platforms.map((p) => ({ x: p.body.x, y: p.body.y, w: p.spot.w, on: p.on, vx: p.body.velocity.x, vy: p.body.velocity.y, t: p.t, period: p.spot.period, x0: p.spot.x0, y0: p.spot.y0, x1: p.spot.x1, y1: p.spot.y1 })),
       doors: this.doors.map((d) => ({ kind: d.spot.kind, x: d.x, open: d.open, chunk: d.spot.chunk, top: d.spot.y / TILE, rows: d.spot.h / TILE })),
       switches: this.switches.map((s) => ({ kind: s.kind, x: s.x, y: s.y, on: s.on, chunk: s.chunk })),
       exit: this.exit ? { x: this.exit.x, y: this.exit.y, open: this.exit.open } : null,

@@ -10,7 +10,7 @@ interface BossView extends P { kind: string; vx: number; vy: number; left: numbe
 interface ShotView extends P { kind: string; vx: number; vy: number; g: number; r: number }
 export interface View {
   now: number; canFly: boolean; fighting: boolean; warn: number; speed: number;
-  bee: P & { vx: number; vy: number; grounded: boolean; facing: number; safeLeft: number; hurtLeft: number; honey: number };
+  bee: P & { vx: number; vy: number; grounded: boolean; facing: number; safeLeft: number; hurt: number; honey: number };
   enemies: Foe[]; boss: BossView | null; shots: ShotView[]; spikes: P[];
   arena: { x0: number; x1: number; top: number; floor: number } | null;
   doors: { x: number; open: boolean; top: number; rows: number }[];
@@ -184,7 +184,7 @@ export function steer(s: View, rock: Rock, goal: P, world: World, o: { near?: nu
     const body: Body = { x: b.x, y: b.y, vx: b.vx, vy: b.vy, grounded: b.grounded };
     const gs = foes.map(ghost), boss = s.boss && s.fighting ? bossGhost(s.boss) : null;
     const flying = shots.map((k) => ({ ...k }));
-    let cost = 0, risk = 0, close = 1e9, safe = b.safeLeft, hurt = b.hurtLeft;
+    let cost = 0, risk = 0, close = 1e9, safe = b.safeLeft, hurt = b.hurt;
     if (first.up !== before.up) cost += 2;
     if (first.x !== before.x) cost += 1;
     for (let k = 0; k < N; k++) {

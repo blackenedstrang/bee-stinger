@@ -38,7 +38,7 @@ export class Platform {
   readonly zone: Phaser.GameObjects.Zone;
   readonly body: Phaser.Physics.Arcade.Body;
   private imgs: Phaser.GameObjects.Image[] = [];
-  private t = 0;
+  t = 0;
   on: boolean;
   constructor(scene: Phaser.Scene, readonly spot: PlatformSpot) {
     this.on = !spot.off;

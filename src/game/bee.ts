@@ -90,6 +90,9 @@ export class Bee extends Actor {
     if (p.y > 0.75 && grounded) this.dropUntil = now + 220;
   }
 
+  /** How far a jump is. Only the test robot reads it. */
+  air(now: number): { jumping: boolean; floatLeft: number; sinceGround: number } { return { jumping: this.jumping, floatLeft: this.floatLeft, sinceGround: now - this.lastGround }; }
+
   tryCloseSting(now: number): boolean {
     if (now < this.nextSting) return false;
     this.nextSting = now + TUNING.sting.cooldownMs;
