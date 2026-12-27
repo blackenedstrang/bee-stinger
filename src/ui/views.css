@@ -1,0 +1,15 @@
+/* ---------- the view: camera button, settings, keys of a PC ---------- */
+.view-box { position: relative; margin-right: 8px; }
+/* In the beehive there is one more button at the right, so the text of the friends moves to the left. */
+.play-layer:has(.levels-button:not([hidden])):not([hidden]) ~ .caption { margin-left: -56px; }
+.view-button { pointer-events: auto; position: relative; width: 66px; height: 66px; border-radius: 50%; border: 4px solid var(--ink) !important; background: linear-gradient(#e2f6ff, #8fd6ff) !important; box-shadow: 0 5px 0 rgb(59 35 20 / 0.6); display: grid; place-items: center; }
+.view-button::before { content: ""; position: absolute; inset: -8px -6px -14px -12px; border-radius: 40px; }
+.view-button:active { translate: 0 4px; box-shadow: 0 1px 0 rgb(59 35 20 / 0.6); }
+.view-button img { width: 46px; height: 46px; }
+.view-name { position: absolute; right: -6px; top: 84px; padding: 4px 16px; border-radius: 999px; border: 4px solid var(--ink); background: var(--cream); font-size: 22px; font-weight: 900; white-space: nowrap; animation: pop 0.2s ease-out; }
+.view-row { grid-column: 1 / -1; min-height: 78px; flex-wrap: nowrap; justify-content: space-between; }
+.view-row .pill { min-width: 130px; }
+.pc-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; max-width: 480px; font-size: 16px; font-weight: 700; }
+.pc-keys b { padding: 1px 8px; border-radius: 8px; border: 2px solid var(--ink); background: #fff; }
+@media (max-height: 720px) { .view-row { min-height: 66px; } }
+@media (max-height: 480px) { .view-button { width: 60px; height: 60px; } .view-row { min-height: 50px; } .view-row .pill { min-width: 90px; } .pc-keys { display: none; } }

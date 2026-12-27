@@ -167,8 +167,8 @@ export class Online {
   private fill(): boolean {
     const { gen, at, ...progress } = this.s.last;
     if (sameCloud(toCloud(this.store.data, gen, at), this.s.last)) return false;
-    // The game changes its settings in place, so it gets its own copy.
-    this.store.data = { v: 2, ...progress, settings: { ...progress.settings } };
+    // The game changes its settings in place, so it gets its own copy. The view belongs to this device.
+    this.store.data = { v: 2, ...progress, settings: { ...progress.settings, view: this.store.data.settings.view } };
     this.store.write();
     return true;
   }

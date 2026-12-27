@@ -2,6 +2,8 @@
 import { button, h, pic, setArt } from './dom';
 import { heartState } from './logic';
 import type { HudState } from './index';
+import { viewButton } from './views';
+import type { ViewName } from '../core/views';
 
 const HEARTS = 3;
 const HONEY_MAX = 100;
@@ -15,6 +17,9 @@ export interface Hud {
   /** In the hive there is only pause, Levels, and the honey pots. */
   hive(pots: number | null): void;
   setAim(on: boolean): void;
+  /** The place of the aim mark, from 0 to 1. Null is the middle of the screen. */
+  setMark(at: { x: number; y: number } | null): void;
+  tellView(v: ViewName): void;
   setBlind(v: number): void;
   setFast(v: number): void;
   hurt(): void;
@@ -38,7 +43,7 @@ const GOO =
   '</g><g fill="#3a2452"><ellipse cx="200" cy="140" rx="70" ry="34" transform="rotate(-25 200 140)"/><ellipse cx="690" cy="270" rx="46" ry="22" transform="rotate(-25 690 270)"/>' +
   '<ellipse cx="620" cy="618" rx="20" ry="11" transform="rotate(-25 620 618)"/><ellipse cx="870" cy="90" rx="30" ry="16" transform="rotate(-25 870 90)"/></g></svg>';
 
-export function createHud(on: { pause(): void; levels(): void }): Hud {
+export function createHud(on: { pause(): void; levels(): void; view(): void }): Hud {
   const hearts = Array.from({ length: HEARTS }, () => {
     const img = pic('ui_heart_full');
     const box = h('span', 'heart', img);
@@ -66,9 +71,10 @@ export function createHud(on: { pause(): void; levels(): void }): Hud {
   pause.setAttribute('aria-label', 'Pause');
   // pointerup, not click: a second finger gets no click while the first thumb holds the stick.
   pause.addEventListener('pointerup', on.pause);
+  const view = viewButton(on.view);
   const aim = h('div', 'aim');
   const el = h('div', 'hud', aim,
-    h('div', 'corner-left', heartRow, honey, goal, pots), boss, h('div', 'corner-right', score, levels, pause));
+    h('div', 'corner-left', heartRow, honey, goal, pots), boss, h('div', 'corner-right', score, levels, view.el, pause));
 
   const blind = h('div', 'blind');
   blind.innerHTML = GOO;
@@ -115,6 +121,13 @@ export function createHud(on: { pause(): void; levels(): void }): Hud {
     setAim(v) {
       if (changed('aim', v)) aim.classList.toggle('on', v);
     },
+    setMark(at) {
+      // Only whole points count, so a still picture writes nothing.
+      const screen = el.parentElement!, x = at ? Math.round(at.x * screen.clientWidth) : -1, y = at ? Math.round(at.y * screen.clientHeight) : -1;
+      if (!changed('mark', x * 1e5 + y)) return;
+      aim.style.left = at ? `${x}px` : ''; aim.style.top = at ? `${y}px` : '';
+    },
+    tellView: view.tell,
     setBlind(v) {
       const n = unit(v);
       if (!changed('blind', n)) return;

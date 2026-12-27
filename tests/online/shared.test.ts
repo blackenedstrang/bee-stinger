@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freshSave } from '../../src/core/save';
 import { CODE_SIGNS, isCode, makeCode } from '../../src/online/code';
-import { checkCloud, join, merge, sameCloud } from '../../src/online/merge';
+import { checkCloud, join, merge, sameCloud, toCloud } from '../../src/online/merge';
 import { isPossible, ROUND_MOST, ROUND_ONCE } from '../../src/online/score';
 import { buildCourse } from '../../src/sim/course';
 import { endlessLevel } from '../../src/sim/levels';
@@ -26,6 +26,12 @@ describe('merge', () => {
     const player = cloud({ finished: 3, honey: 30, mode: 'hard', gen: 2, at: 5 });
     expect(join(player, cloud({ finished: 7, honey: 1, settings: quiet, gen: 9, at: 99 }))).toEqual(cloud({ finished: 7, honey: 30, mode: 'hard', gen: 2, at: 5 }));
     expect(join(player, cloud({ gen: 9 })).finished).toBe(3);
+  });
+  it('leaves the view on the device: it is no part of a copy, and no value of it refuses one', () => {
+    const save = { ...freshSave(), settings: { ...freshSave().settings, view: 'side' as const } };
+    expect(toCloud(save, 0, 5).settings).not.toHaveProperty('view');
+    expect(sameCloud(toCloud(save, 0, 5), toCloud(freshSave(), 0, 5))).toBe(true);
+    for (const view of ['side', 'top', 7, null]) expect(checkCloud({ ...cloud(), settings: { ...cloud().settings, view } })).toEqual(cloud());
   });
   it('refuses broken copies', () => {
     for (const v of [null, 5, 'x', [], {}, { ...cloud(), honey: 200 }, { ...cloud(), settings: null }]) expect(checkCloud(v)).toBe(null);

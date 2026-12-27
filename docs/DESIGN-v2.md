@@ -36,6 +36,18 @@ Rules that stay from the first game: 3 hearts, a normal bear and a baby bear-bat
 
 The left thumb holds the stick: forward, back, and to the sides. The right thumb drags anywhere on the right half to look around. Where the bee can fly, it flies the way it looks. The buttons stand together in the right corner: Sting (large), Up (fly up or jump), Honey, and Grab, which shows only near a box and becomes Throw. Sting jumps at a near enemy and shoots a stinger at a far one. The game helps with the aim.
 
+## Three views
+
+The player can change the view at any time: with the round camera button, in the settings, or with the key V. Each view is a full way to play, in the levels and in the beehive.
+
+- **Bee eyes**: the first view of the game, and the one at the first start.
+- **Behind**: the camera flies behind the bee and a little above it. The thumbs do the same as in the first view.
+- **Side**: the way runs from left to right. The stick speaks about the screen, and `src/view/steer.ts` turns this into the input of the bee. The bee turns to where it goes, or to an enemy that is near, so it aims by itself. In the open air it also goes back to a good height by itself. The right thumb tilts the bee up and down. In the beehive this view looks at the bee at an angle, and the thumb turns the camera.
+
+The rules in `src/sim` know nothing about cameras. `src/view/camera.ts` computes the place of the camera from the course, without Three.js, so a test checks it in all ten courses. The camera never stands in a wall, a tree, a door, or the ground. If something is in the way, it comes nearer to the bee. Plants and single things between the camera and the bee get a hole of small dots (`src/view/see.ts`). The first view uses shaders without this part, because it costs time on an iPad. The game prepares both kinds before a level starts.
+
+The aim mark stands where the next sting goes, in each view. The own bee (`src/view/models/hero.ts`) needs 3 draw calls and less than 7,000 triangles. The save on the device keeps the view. The copy online does not have it, because an iPad and a PC of the same player can need different views.
+
 ## Technology
 
 Three.js 0.188 draws the game. All models are made in code from simple shapes. `src/sim` holds the rules and imports nothing from Three.js or the page, so tests play whole levels in Node. `src/view` draws the state of the rules and never changes it. `src/ui` is the HTML layer.

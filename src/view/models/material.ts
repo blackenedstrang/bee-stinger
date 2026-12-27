@@ -1,5 +1,6 @@
 /** The paint of the characters: soft cartoon light, brush strokes of fur, a bright rim, cracks that glow, and a dark outline. */
 import * as THREE from 'three';
+import { seeShader, seeThrough } from '../see';
 
 export interface Paint {
   /** Color and power of the light in the cracks. */
@@ -77,8 +78,10 @@ export function charMaterial(o: Paint = {}): CharMaterial {
         totalEmissiveRadiance += uCrack * uHeat * crackA;
         totalEmissiveRadiance += vec3(0.9) * vFx.w * smoothstep(0.95, 0.975, dot(normal, vec3(-0.34, 0.62, 0.707)));`)
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.25, 1.2, 1.05), uFlash * 0.85);\n#include <opaque_fragment>');
+    if (!o.near) seeShader(s);
   };
   body.customProgramCacheKey = () => `bee-char-${o.near ? 1 : 0}`;
+  if (!o.near) seeThrough(body);
   return { body, flash, heat, dispose: () => body.dispose() };
 }
 
@@ -93,7 +96,9 @@ export function lineMaterial(near = false): THREE.MeshBasicMaterial {
     s.vertexShader = s.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${near ? '0.004' : '(0.009 + 0.0017 * clamp(-modelViewMatrix[3].z, 0.0, 40.0))'};`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n${near ? NEAR : ''}`);
+    if (!near) seeShader(s);
   };
+  if (!near) seeThrough(m);
   m.customProgramCacheKey = () => key;
   lines.set(key, m);
   return m;

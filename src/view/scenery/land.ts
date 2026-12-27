@@ -211,7 +211,7 @@ export class Land {
     this.root.add(new THREE.Mesh(g, liquid(this.look.pit, this.clock, this.noise)));
   }
   /** Shows only the pieces that the fog does not hide. */
-  cull(eye: THREE.Vector3): void { for (const p of this.pieces) { const d = Math.max(0, eye.z - p.z0 - 0, p.z1 - eye.z); p.group.visible = d < this.look.fog[2] * 0.84; const near = d < NEAR; if (p.close[0]) for (const m of p.close) m.visible = near; if (p.coarse) p.coarse.visible = !near; for (const g of p.grown) g.visible = d < GROWN; } }
+  cull(eye: THREE.Vector3, less = 0): void { for (const p of this.pieces) { const d = Math.max(0, eye.z - p.z0 - 0, p.z1 - eye.z); p.group.visible = d < this.look.fog[2] * 0.84; const near = d < NEAR - less; if (p.close[0]) for (const m of p.close) m.visible = near; if (p.coarse) p.coarse.visible = !near; for (const g of p.grown) g.visible = d < GROWN - less; } }
 }
 
 /** Forty meters of the way. */

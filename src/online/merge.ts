@@ -2,10 +2,13 @@
  * The progress as the server stores it, and the rule that brings two copies of it together.
  * The game and the server share this file, so both always come to the same result.
  */
-import { LEVEL_COUNT, LOOK_SPEEDS, type SaveData } from '../core/save';
+import { LEVEL_COUNT, LOOK_SPEEDS, type SaveData, type Settings } from '../core/save';
 import { isMode } from './score';
 
-export interface CloudSave extends Omit<SaveData, 'v'> {
+/** The save without the view: an iPad and a PC of the same player can need different views, so each device keeps its own. */
+type Shared = Omit<SaveData, 'v' | 'settings'> & { settings: Omit<Settings, 'view'> };
+
+export interface CloudSave extends Shared {
   /**
    * How many times the player deleted the progress. A copy with a higher number wins as a whole,
    * so an old copy on another device or on the server cannot bring deleted progress back.
@@ -22,7 +25,7 @@ const flag = (v: unknown): v is boolean => typeof v === 'boolean';
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Takes only the known fields, always in the same order, so two equal copies give the same text. */
-export function toCloud(s: Omit<SaveData, 'v'>, gen: number, at: number): CloudSave {
+export function toCloud(s: Shared, gen: number, at: number): CloudSave {
   const { blood, music, sound, captions, look, swapY } = s.settings;
   return {
     finished: s.finished, openAll: s.openAll, honey: Math.round(s.honey), mode: s.mode, endlessBest: s.endlessBest,
