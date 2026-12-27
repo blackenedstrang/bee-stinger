@@ -25,7 +25,7 @@ export interface Ui {
   controls: Controls;
   showTitle(): void; showMap(): void; showGame(): void;       // showGame hides all pages and shows hearts and controls
   showPause(): void; hud(s: HudState): void;
-  caption(text: string, ms: number): void;
+  caption(text: string, ms: number, always?: boolean): void;
   banner(text: string): void;                                 // big short text, for example the name of the level
   story(pages: StoryPage[]): Promise<void>;                   // a tap goes on; at most 20 seconds in total
   levelDone(n: number, next: number | null): Promise<'next' | 'map'>;
@@ -77,7 +77,8 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
 
   /** Changes the page. The controls let go, and a running story ends. */
   function go(next: Screen, page: HTMLElement | null): void {
-    pad.release();
+    // A thumb that stays on the stick keeps its hold from one endless round to the next.
+    if (next !== 'game' || screen !== 'game') pad.release();
     story?.cancel();
     story = null;
     if (next !== 'game') hideTexts();
@@ -158,13 +159,15 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
   }
 
   const storyHeld = () => upright.matches || document.hidden;
-  const letGo = () => pad.release();
+  // Control Center and Siri cover the game without hiding the page. They only take the focus away.
+  const letGo = () => { pad.release(); pauseGame(); };
   window.addEventListener('blur', letGo);
   window.addEventListener('pagehide', letGo);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+    if (!document.hidden) { if (screen !== 'pause') audio.resume(); return; }
     pad.release();
     pauseGame();
+    audio.pause();
   });
   upright.addEventListener('change', () => {
     if (!upright.matches) return;
@@ -204,8 +207,8 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       pad.setIcons(s.canFly, s.shooting);
       pad.setSticky(s.honeyOn, s.honey >= TUNING.honey.stickyCost);
     },
-    caption(text, ms) {
-      if (!store.data.settings.captions || !text) return;
+    caption(text, ms, always = false) {
+      if (!text || (!always && !store.data.settings.captions)) return;
       clearTimeout(captionTimer);
       captionText.textContent = text;
       captionBox.hidden = false;

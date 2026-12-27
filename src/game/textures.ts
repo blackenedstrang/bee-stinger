@@ -25,7 +25,7 @@ export async function drawTextures(textures: Phaser.Textures.TextureManager, onP
     }
     onProgress(++done / keys.length);
   };
-  for (let i = 0; i < keys.length; i += 8) await Promise.all(keys.slice(i, i + 8).map(one));
+  for (let i = 0; i < keys.length; i += 8) await Promise.all(keys.slice(i, i + 8).map((key) => one(key).catch(() => one(key))));
   makeDark(textures);
 }
 

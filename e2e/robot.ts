@@ -77,7 +77,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   let i = 0, best = 0, bestAt = 0, deaths = 0, wasGone = false, jumpFrom = 0, waitFrom = 0, tap = 0, stickyAt = 0, boxAt = 0, pushOf = -1, pushDir = 1, foeFrom = 0, foeSkip = 0, foesLeft = 0;
   let last: State | null = null, hearts = 3, sayAt = 0;
   const prof = [0, 0, 0];
-  let off = false, real = 30, lastTick = performance.now();
+  let off = false, batFrom = 0, batSkip = 0, real = 30, lastTick = performance.now();
   const limit = o.limitMs ?? 600_000;
   try {
     for (let tick = 0; ; tick++) {
@@ -130,7 +130,8 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         if (!foe || s.enemies.length !== foesLeft) { foeFrom = s.now; foesLeft = s.enemies.length; }
         if (s.now - foeFrom > 5500) { foeSkip = s.now + 4000; foeFrom = s.now + 4000; }
         if (s.canFly && flyAndFight(foe)) { off = true; bestAt = s.now; }
-        else if (s.canFly && off) { off = false; best = 0; i = relocate(route, s, 1e9); }
+        else if (off) { off = false; best = 0; i = relocate(route, s, 1e9); }
+        else if (!s.canFly && s.n === 0 && b.grounded && waitForBat()) { bestAt = s.now; }
         else if (foe && s.now > foeSkip && (s.canFly || (Math.abs(foe.y - b.y) < 90 && b.grounded))) {
           attack(s, foe, w, go, press);
         } else if ((gate && (gate.kind === 'gate' || s.n === 8)) || (atEnd && s.n === 8)) {
@@ -149,7 +150,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       function flyAndFight(foe: State['enemies'][number] | undefined): boolean {
         const all = s!.enemies as State['enemies'];
         const shut = (s!.doors as State['doors']).filter((d: { kind: string; open: boolean }) => d.kind === 'gate' && !d.open).sort((p: P, q: P) => p.x - q.x)[0];
-        const must = s!.n === 8 ? all : s!.n === 0 && shut ? all.filter((q: { chunk: number }) => q.chunk < shut.chunk) : [];
+        const must = s!.n === 8 ? all : s!.n === 0 && shut ? all.filter((q: { chunk: number }) => q.chunk < shut.chunk && route.find((r) => r.chunk === q.chunk)?.place !== 'cave') : [];
         const far = (q: P) => Math.hypot(q.x - b.x, q.y - b.y);
         const near = foe && s!.now > foeSkip && canReach(foe) ? foe : undefined;
         if (near) { hunt(near); return true; }
@@ -164,6 +165,17 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         const lever = (s!.switches as (P & { kind: string; on: boolean })[]).filter((k) => k.kind === 'lever' && !k.on).sort((p, q) => far(p) - far(q))[0];
         if (lever && wayTo(grid, s!, lever)) { go(lever); return true; }
         return false;
+      }
+      /** Endless caves: each bear-bat must be beaten. The bee cannot fly to it, so it stands and stings when the bear-bat comes down. */
+      function waitForBat(): boolean {
+        if ((s!.platforms as { x: number; y: number; w: number }[]).some((p) => b.x > p.x - 20 && b.x < p.x + p.w + 20 && Math.abs(p.y - (b.y + 20)) < 14)) return false;
+        const q = (s!.enemies as State['enemies']).filter((k: P) => Math.hypot(k.x - b.x, k.y - b.y) < 480).sort((p: P, k: P) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(k.x - b.x, k.y - b.y))[0];
+        if (!q || s!.now < batSkip) { if (!q) batFrom = 0; return false; }
+        batFrom ||= s!.now;
+        if (s!.now - batFrom > 14_000) { batFrom = 0; batSkip = s!.now + 5000; return false; }
+        const c = canSting(q, s as View), dir = Math.sign(q.x - b.x) || 1;
+        if (c === 2) press(3); else if (b.facing !== dir) w.x = 0.25 * dir;
+        return true;
       }
       function shutBetween(p: P): boolean { return (s!.doors as State['doors']).some((d: { open: boolean; x: number }) => !d.open && (d.x - b.x) * (d.x - p.x) < 0); }
 

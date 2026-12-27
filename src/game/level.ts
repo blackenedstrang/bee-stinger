@@ -41,6 +41,8 @@ export interface Host {
   say(line: string): void;
   tell(text: string, ms: number): void;
   blood(): boolean;
+  /** The level is won. The end scene still plays, but the progress is safe from now on. */
+  won(honey: number): void;
   finish(r: LevelResult): void;
   /** The endless run ended because all hearts were lost. */
   endlessScore(score: number): void;
@@ -275,7 +277,8 @@ export class Level implements World {
     while (this.acc >= STEP * 1000 && n++ < 60) {
       this.acc -= STEP * 1000;
       this.step(STEP);
-      if (this.paused) break;
+      // The level can end in this step. Its pictures are then gone, so it must not draw again.
+      if (this.paused) return;
     }
     this.render(Math.min(deltaMs, 100) / 1000);
   }
@@ -292,8 +295,6 @@ export class Level implements World {
     // While the bee pushes a box, it keeps the speed of the box. If not, it stops at each contact.
     for (const c of this.crates) if (c.vx !== 0 && Math.abs(bee.vx) < Math.abs(c.vx) + 25) bee.vx = c.vx * 1.2;
     this.before = { sting: pad.sting, sticky: pad.sticky, up: pad.up };
-    // A stuck bear-bat can fall into a hole. It must come back, because the gate waits for it.
-    for (const q of this.enemies) if (q.y > this.map.height + 120) q.goHome();
     for (const q of this.enemies) if (Math.abs(q.x - bee.x) < 1500) q.step(dt); else { q.vx = 0; if (q.kind !== 'bear') q.vy = 0; }
     this.boss?.step(dt);
     this.stepShots(dt);
@@ -373,7 +374,7 @@ export class Level implements World {
       let gone = this.now > s.die || s.y > this.map.height + 80;
       if (s.kind === 'sting' || s.kind === 'honey') {
         const hit = this.enemies.find((q) => hits(box, q.rect));
-        if (hit) { if (s.kind === 'sting') this.beat(hit); else hit.stick(T.honey.stickyMs); gone = true; }
+        if (hit) { if (s.kind === 'sting') this.beat(hit); else { hit.stick(T.honey.stickyMs); if (this.run.n === 2 && hit.kind === 'bear' && !this.stuckSaid) { this.stuckSaid = true; this.host.say('forest_stuck'); } } gone = true; }
         else if (this.boss && this.fighting && !this.boss.down && hits(box, this.boss.rect)) {
           gone = true;
           if (s.kind === 'sting') { if (this.boss.hit()) { this.fx.spark(s.x, s.y, 9); this.fx.drops(s.x, s.y); this.shake(4); if (this.boss.down) this.bossDown(); } else this.fx.spark(s.x, s.y, 3); }
@@ -397,10 +398,14 @@ export class Level implements World {
 
   private triggers(): void {
     const b = this.bee, now = this.now;
+    // A bear-bat with sticky wings can fall into a hole. It is then beaten.
+    for (const q of [...this.enemies]) if (q.y > this.map.height + 60) this.beat(q);
     if (b.y > this.map.height + 60 && !b.hearts.dead) {
       this.falls++;
       b.place(b.safe.x, b.safe.y);
       this.hurtBee(1, b.x, false);
+      // No push after a fall. If not, the bee flies into the same hole again.
+      if (!b.hearts.dead) { b.vx = 0; b.vy = 0; b.hurtUntil = 0; }
     }
     if (this.beeGone || this.ended) return;
     if (b.body.blocked.down && this.cell(b.x, b.body.bottom + 10) === '#' && this.cell(b.x - 40, b.body.bottom + 10) === '#' && this.cell(b.x + 40, b.body.bottom + 10) === '#' && !this.spikes.some((s) => Math.abs(s.x - b.x) < 110 && Math.abs(s.y - b.y) < 90)) b.safe = { x: b.x, y: b.y };
@@ -417,7 +422,8 @@ export class Level implements World {
         this.fx.burst('spark', 5, f.x, f.y, 120, { life: 0.4 });
       }
     }
-    for (const p of this.posts) if (!p.on && this.beeTouches({ x: p.x, y: p.y - 30, w: 70, h: 190 })) {
+    // Where the bee can fly, a checkpoint works at every height.
+    for (const p of this.posts) if (!p.on && this.beeTouches(this.placeAt(p.x) === 'cave' ? { x: p.x, y: p.y - 30, w: 70, h: 190 } : { x: p.x, y: this.map.height / 2, w: 70, h: this.map.height + 200 })) {
       p.on = true;
       fit(p.img, 'checkpoint_on');
       this.spawn = { x: p.x, y: p.y };
@@ -518,7 +524,7 @@ export class Level implements World {
     }
     if (s.state === 'fight') {
       const alive = this.enemies.filter((q) => q.chunk === s.chunk).length;
-      if (s.left > 0 && alive < T.siren.atOnce + 1 && this.now > this.nextBear) {
+      if (s.left > 0 && alive - (this.woken?.alive ? 1 : 0) < T.siren.atOnce && this.now > this.nextBear) {
         this.nextBear = this.now + 1300;
         const gates = this.doors.filter((d) => d.spot.kind === 'gate').map((d) => d.x).sort((p, q) => p - q);
         const x = s.left % 2 ? gates[gates.length - 1]! - 90 : gates[0]! + 90;
@@ -533,12 +539,14 @@ export class Level implements World {
     }
   }
   private nextBear = 0;
+  private woken: Enemy | null = null;
+  private stuckSaid = false;
   /** The bee starts again outside of the gates, so they must open. The bears that are left come at the next alarm. */
   private sleepAgain(): void {
     const s = this.sleeper;
     if (!s || (s.state !== 'alarm' && s.state !== 'fight')) return;
     const alive = this.enemies.filter((q) => q.chunk === s.chunk);
-    if (s.state === 'fight') s.left = Math.max(0, s.left + alive.length - 1);
+    if (s.state === 'fight') s.left = Math.max(0, s.left + alive.length - (this.woken?.alive ? 1 : 0));
     for (const q of alive) this.removeEnemy(q);
     s.state = 'sleep';
     fit(s.img, 'bear_sleep');
@@ -561,7 +569,7 @@ export class Level implements World {
       if (s.state !== 'alarm') return;
       s.state = 'fight';
       s.img.setVisible(false);
-      this.addEnemy('bear', s.x, s.y, s.chunk);
+      this.woken = this.addEnemy('bear', s.x, s.y, s.chunk);
       audio.music('forest');
     });
   }
@@ -581,9 +589,12 @@ export class Level implements World {
       audio.music(boss.kind === 'king' ? 'king' : 'boss');
       if (boss.kind === 'bear') this.host.say('boss_bear');
       if (boss.kind === 'bat') this.host.say('boss_bat');
-      if (boss.kind === 'king') this.host.say('king_fight');
+      if (boss.kind === 'king') {
+        this.host.say('king_fight');
+        this.after(2600, () => { if (this.fighting && this.boss && !this.boss.down) this.host.say('king_quake'); });
+      }
     };
-    if (boss.kind !== 'king' || this.introDone) { this.introDone = true; go(); return; }
+    if (boss.kind !== 'king' || this.run.endless || this.introDone) { this.introDone = true; go(); return; }
     // The Bear King lands on the bee king.
     this.introDone = true;
     this.frozen = true;
@@ -610,6 +621,7 @@ export class Level implements World {
     const boss = this.boss!;
     this.score += 1;
     this.beeGone = true;
+    this.host.won(this.bee.honey.amount);
     audio.music(null);
     for (const q of [...this.enemies]) if (q.helper) { this.fx.dust(q.x, q.y); this.removeEnemy(q); }
     this.clearShots();
@@ -656,6 +668,7 @@ export class Level implements World {
     if (this.ended) return;
     this.ended = true;
     this.beeGone = true;
+    this.host.won(this.bee.honey.amount);
     audio.music(null);
     audio.sfx('win');
     this.fx.spark(this.bee.x, this.bee.y, 14);
