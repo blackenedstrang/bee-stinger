@@ -26,7 +26,10 @@ async function main(): Promise<void> {
   let endless = { lap: 0, score: 0, hearts: TUNING.bee.maxHearts as number, rng: seeded(Date.now() & 0xffffff) };
 
   const setPaused = (v: boolean) => { game.paused = v; if (v) audio.pause(); else audio.resume(); };
-  const ui = createUi(document.getElementById('ui')!, store, {
+  // The menus stay hidden until the pictures are ready. If not, an early tap on Play is lost.
+  const uiRoot = document.getElementById('ui')!;
+  uiRoot.style.visibility = 'hidden';
+  const ui = createUi(uiRoot, store, {
     playLevel: (n) => void playLevel(n),
     playEndless: () => { endless = { ...endless, lap: 0, score: 0, hearts: TUNING.bee.maxHearts }; startEndless(); },
     pause: () => { if (playing) { ui.releaseControls(); setPaused(true); ui.showPause(); } },
@@ -106,6 +109,7 @@ async function main(): Promise<void> {
   audio.setMusic(store.data.settings.music);
   audio.setSound(store.data.settings.sound);
   ui.showTitle();
+  uiRoot.style.visibility = '';
 
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !game.level?.paused) { ui.releaseControls(); setPaused(true); ui.showPause(); } });
   void navigator.storage?.persist?.().catch(() => false);

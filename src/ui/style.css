@@ -247,7 +247,7 @@ img:not([hidden]) + .fallback { display: none; }
 
 /* ---------- story ---------- */
 .over { position: absolute; inset: 0; }
-.story { background: linear-gradient(#1d1b4a 0, #5b3f8f 45%, #f08a4b 80%, #ffc766 100%); justify-content: flex-end; gap: 14px; }
+.story { z-index: 6; background: linear-gradient(#1d1b4a 0, #5b3f8f 45%, #f08a4b 80%, #ffc766 100%); justify-content: flex-end; gap: 14px; }
 .story::after { content: ""; position: absolute; left: -10%; right: -10%; bottom: -170px; height: 330px; border-radius: 50% 50% 0 0; background: #3f7d3d; border: 6px solid var(--ink); }
 .twinkles {
   position: absolute; inset: 0 0 45% 0; animation: twinkle 2.4s ease-in-out infinite alternate;
