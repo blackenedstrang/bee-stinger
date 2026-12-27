@@ -23,7 +23,8 @@ npm run dev       # play while you work
 npm test          # unit tests and map tests
 npm run build     # type check and build into dist/
 npm run preview   # serve dist/ on http://localhost:4173
-npm run e2e       # a robot plays the game with touch events (needs Microsoft Edge)
+npm run e2e       # browser tests with touch events (needs Microsoft Edge)
+npm run e2e:whole # a robot plays the whole story, about 20 minutes
 ```
 
 The Safari-engine test needs one extra download: `npx playwright install webkit`.
