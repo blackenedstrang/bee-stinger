@@ -28,19 +28,20 @@ function room(hand: RoomHand): HTMLElement {
   return el;
 }
 
-export function hatsPage(o: { names: readonly string[]; hats: readonly number[]; hat: number; hand: RoomHand; wear(n: number): void; back(): void }): HTMLElement {
+/** `crown`: the player finished the last level, so without a hat the bee wears its crown. */
+export function hatsPage(o: { crown: boolean; names: readonly string[]; hats: readonly number[]; hat: number; hand: RoomHand; wear(n: number): void; back(): void }): HTMLElement {
   const name = h('p', 'hat-name');
   const all = [0, ...o.names.map((_, i) => i + 1)].map((n) => {
-    const own = n === 0 || o.hats.includes(n), img = n ? h('img') : pic('bee_idle');
+    const own = n === 0 || o.hats.includes(n), img = n ? h('img') : pic(o.crown ? 'crown' : 'bee_idle'), none = o.crown ? 'My crown' : 'No hat';
     if (n) { img.alt = ''; img.src = picture(`hat-${n}`); }
     const b = button(`hat${own ? '' : ' hidden-hat'}`, `hat-${n}`, () => { choose(n); o.wear(n); }, img, own ? null : h('b', 'where', pic('ui_lock'), String(n)));
     b.disabled = !own;
-    b.setAttribute('aria-label', n === 0 ? 'No hat' : own ? o.names[n - 1]! : `In the chest of level ${n}`);
+    b.setAttribute('aria-label', n === 0 ? none : own ? o.names[n - 1]! : `In the chest of level ${n}`);
     return { n, b };
   });
   const choose = (n: number) => {
     for (const x of all) x.b.setAttribute('aria-pressed', String(x.n === n));
-    name.textContent = n ? o.names[n - 1] ?? '' : 'No hat';
+    name.textContent = n ? o.names[n - 1] ?? '' : o.crown ? 'My crown' : 'No hat';
   };
   choose(o.hats.includes(o.hat) ? o.hat : 0);
   const found = o.names.filter((_, i) => o.hats.includes(i + 1)).length;

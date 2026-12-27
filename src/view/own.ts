@@ -1,23 +1,29 @@
 /** The own bee in the views from outside: it reads the rules and moves the hero model. */
 import { wrap } from '../sim/math';
 import type { Bee, News, WorldView } from '../sim/types';
-import { makeHero, type HeroPose } from './models/hero';
+import { wearHat } from './models/hats';
+import { calm, makeHero, type HeroPose } from './models/hero';
 
 export class OwnBee {
   private hero = makeHero();
   readonly root = this.hero.root;
   private size = 1; private yaw = 0; private was = 0; private held = false;
-  private pose: HeroPose = { time: 0, ahead: 0, side: 0, up: 0, turn: 0, air: false, fly: false, fast: false, stung: 9, threw: 9, hurt: 9, armed: false, holding: false, crowned: false, happy: false, blind: false, safe: false };
+  private pose: HeroPose = calm();
+  private hat = 0;
+  /** A hat takes the place of the crown. Without a hat, the crown of the last level is back. */
+  wear(hat: number): void { if (hat !== this.hat) { this.hat = hat; wearHat(this.root, hat); } }
+  /** How large the bee is right now, for the bubble around it. */
+  get scale(): number { return this.size; }
 
   news(n: News): void {
     if (n.type === 'hurt') this.pose.hurt = 0;
     // The honey of the player makes its sound without a place.
-    else if (n.type === 'sfx' && n.name === 'blob' && !n.at) this.pose.threw = 0;
+    else if (n.type === 'sfx' && (n.name === 'blob' || n.name === 'sculpt') && !n.at) this.pose.threw = 0;
   }
   clear(): void { this.pose.hurt = this.pose.threw = 9; this.held = false; }
 
   /** `soft`: the bee turns to where it goes, so its model turns a little slower than the rules. */
-  update(b: Bee, dt: number, time: number, o: { armed: boolean; crowned: boolean; happy: boolean; soft: boolean }): void {
+  update(b: Bee, dt: number, time: number, o: { armed: boolean; making: boolean; crowned: boolean; happy: boolean; soft: boolean }): void {
     // From the side the bee is far away, so it grows a little.
     this.size += ((o.soft ? 1.28 : 1) - this.size) * Math.min(1, dt * 6); this.root.scale.setScalar(this.size);
     const p = this.pose, off = wrap(b.yaw - this.yaw);
@@ -28,7 +34,7 @@ export class OwnBee {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     p.time = time; p.ahead = -s * b.vx - c * b.vz; p.side = c * b.vx - s * b.vz; p.up = b.vy;
     p.air = !b.grounded; p.fly = b.flying; p.fast = b.fast > 0; p.stung = b.stung; p.threw += dt; p.hurt += dt;
-    p.armed = o.armed; p.crowned = o.crowned; p.happy = o.happy; p.holding = this.held; p.blind = b.blind > 0; p.safe = b.safe > 0;
+    p.armed = o.armed; p.making = o.making; p.crowned = o.crowned && !this.hat; p.happy = o.happy; p.holding = this.held; p.blind = b.blind > 0; p.safe = b.safe > 0;
     this.root.position.set(b.x, b.y, b.z); this.root.rotation.y = this.yaw;
     this.hero.pose(p);
   }

@@ -79,8 +79,12 @@ export function wheelAt(dx: number, dy: number): ShapeKind | null {
   for (const p of WHEEL.places) { const same = (dx * p.x + dy * p.y) / (len * Math.hypot(p.x, p.y)); if (same > near) { near = same; best = p.kind; } }
   return best;
 }
+/** The place of a caught mouse on the wheel. It never goes far out, so a short move back is enough to choose another picture. */
+export function wheelPush(x: number, y: number): { x: number; y: number } { const k = Math.min(1, FAR / (Math.hypot(x, y) || 1)); return { x: x * k, y: y * k }; }
 /** Hold the Honey button this long to open the wheel. A shorter touch throws honey. */
 export const HOLD_MS = 350;
+/** A press that ends before this and chose nothing still throws honey. */
+export const HOLD_LATE = 500;
 /** A thumb that moves farther than this before the wheel opens wants to look around, and not to build. */
 export const HOLD_SLOP = 50;
 

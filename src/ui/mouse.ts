@@ -60,7 +60,7 @@ export function createMouse(o: { play: HTMLElement; pad: Pad; playing(): boolean
     if (now === caught) return;
     caught = now;
     if (now) { click = null; if (!o.playing()) document.exitPointerLock(); return; }
-    pad.press('sting', false); pad.press('honey', false);
+    pad.press('sting', false); pad.press('honey', false, true);
     const byGame = freeing;
     freeing = false;
     // The player pressed Esc, or another window came to the front.
@@ -81,7 +81,8 @@ export function createMouse(o: { play: HTMLElement; pad: Pad; playing(): boolean
   document.addEventListener('mousedown', (e) => press(e, true));
   document.addEventListener('mouseup', (e) => press(e, false));
   document.addEventListener('wheel', (e) => {
-    if (!o.playing() || e.ctrlKey) return;
+    // While the player chooses a shape, the camera stays.
+    if (!o.playing() || e.ctrlKey || pad.choosing) return;
     used = true;
     o.wheel(wheelPoints(e.deltaY, e.deltaMode));
   }, { passive: true });

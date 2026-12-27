@@ -1,11 +1,11 @@
 /** Two small rooms for the pages of the beehive corners: the bee that tries on hats, and the table with the honey statue. */
 import * as THREE from 'three';
 import { aimAt, SIZE, type Aim, type Statue } from '../core/statue';
-import type { Pose } from './contract';
 import { StatueMesh } from './extras';
-import { makeBee } from './models';
 import { wearHat } from './models/hats';
+import { calm, makeHero } from './models/hero';
 import { makePlinth } from './props/corners';
+import { withoutHoles } from './see';
 import { addLights } from './studio';
 
 type Room = 'hats' | 'statue';
@@ -29,11 +29,11 @@ export class Workshop {
   private room: Room | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 4 / 3, 0.1, 80);
-  private bee = makeBee('worker');
-  private pose: Pose = { state: 'wait', t: 0, time: 0, speed: 0, flash: 0 };
+  private bee = makeHero();
+  private pose = calm();
   private table = new THREE.Group();
   private blocks: StatueMesh;
-  private hop = 9; private time = 0;
+  private king = false; private hop = 9; private time = 0;
   private yaw = 0.5; private pitch = 0.45;
   private size = new THREE.Vector2(); private ray = new THREE.Raycaster();
 
@@ -45,16 +45,18 @@ export class Workshop {
     this.blocks = new StatueMesh(statue);
     const grid = new THREE.GridHelper(SIZE, SIZE, 0xa8641a, 0xa8641a); grid.position.y = 0.02;
     this.table.add(plinth, grid, this.blocks.mesh);
+    this.bee.root.scale.setScalar(1 / 1.5);
     this.scene.add(this.bee.root, this.table);
   }
-  open(room: Room, hat: number): void {
-    this.room = room;
+  /** `crowned`: without a hat the bee wears the crown of the last level. */
+  open(room: Room, hat: number, crowned = false): void {
+    this.room = room; this.king = crowned; this.pose.crowned = crowned && !hat;
     this.bee.root.visible = room === 'hats'; this.table.visible = room === 'statue';
     this.yaw = room === 'hats' ? 0.35 : 0.5; this.pitch = 0.45;
     wearHat(this.bee.root, hat);
   }
   /** The bee puts on another hat and jumps for joy. */
-  wear(hat: number): void { this.hop = 0; wearHat(this.bee.root, hat); }
+  wear(hat: number): void { this.hop = 0; this.pose.crowned = this.king && !hat; wearHat(this.bee.root, hat); }
   /** A finger moves over the room, in points of the screen. */
   drag(dx: number, dy: number): void { this.yaw -= dx * 0.01; this.pitch = Math.max(0.05, Math.min(1.35, this.pitch + dy * 0.008)); }
   /** What is under a finger. x and y go from -1 to 1. */
@@ -75,7 +77,7 @@ export class Workshop {
       c.position.set(0, 0.75, -3.6); c.lookAt(0, 0.5, 0);
       const t = this.hop, up = t < 0.6 ? Math.sin((t / 0.6) * Math.PI) * 0.22 : 0;
       this.bee.root.position.set(0, up, 0); this.bee.root.rotation.y = this.yaw + 0.12 * Math.sin(this.time * 0.9) + (t < 0.6 ? (t / 0.6) * Math.PI * 2 : 0);
-      this.pose.time = this.time; this.bee.pose(this.pose);
+      this.pose.time = this.time; this.pose.happy = t < 0.9; this.bee.pose(this.pose);
     } else {
       this.blocks.sync();
       const far = 25, y = 2.9;
@@ -83,6 +85,6 @@ export class Workshop {
       c.position.set(Math.sin(this.yaw) * Math.cos(this.pitch) * far, y + Math.sin(this.pitch) * far, Math.cos(this.yaw) * Math.cos(this.pitch) * far); c.lookAt(0, y, 0);
     }
     c.updateProjectionMatrix(); c.updateMatrixWorld();
-    this.renderer.render(this.scene, c);
+    withoutHoles(() => this.renderer.render(this.scene, c));
   }
 }

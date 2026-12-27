@@ -1,7 +1,7 @@
 /** Brings the corners of the hive together: the 3D rooms, their pages, the pictures, and what is stored. main.ts only calls it. */
 import * as THREE from 'three';
 import { audio } from './audio';
-import type { SaveStore } from './core/save';
+import { LEVEL_COUNT, type SaveStore } from './core/save';
 import { Statue } from './core/statue';
 import type { Ui } from './ui';
 import { hatsPage, statuePage } from './ui/corners';
@@ -43,9 +43,10 @@ export function createCorners(stage: Stage, store: SaveStore, storage: Storage |
     /** Takes the pictures of the wheel and of the items while a level loads, so that nothing stutters later. */
     warmUp(): void { for (const key of ['shape-wall', 'shape-step', 'shape-bear', 'item-key', 'item-shield', 'item-super', 'item-magnet', 'item-whistle', 'item-bubble', 'box']) photo(key); },
     hats(ui: Ui): void {
-      room().open('hats', store.data.hat);
+      const crown = store.data.finished >= LEVEL_COUNT;
+      room().open('hats', store.data.hat, crown);
       ui.showCorner((back) => page = hatsPage({
-        names: HAT_NAMES, hats: store.data.hats, hat: store.data.hat, back,
+        crown, names: HAT_NAMES, hats: store.data.hats, hat: store.data.hat, back,
         hand: { drag: (x) => room().drag(-x, 0) },
         wear(n) { store.wear(n); room().wear(n); audio.sfx(n ? 'collect' : 'blob'); },
       }));

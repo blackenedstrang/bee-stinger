@@ -1,5 +1,6 @@
 /** Takes small pictures of the 3D things for the pages and the wheel, so a picture always looks like the thing in the game. */
 import * as THREE from 'three';
+import { withoutHoles } from './see';
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.1, 60), box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
 let target: THREE.WebGLRenderTarget | null = null;
@@ -27,7 +28,7 @@ export function picture(renderer: THREE.WebGLRenderer, thing: THREE.Object3D, tu
   renderer.setClearAlpha(0);
   renderer.setRenderTarget(target);
   renderer.clear();
-  renderer.render(scene, camera);
+  withoutHoles(() => renderer.render(scene, camera));
   const bytes = new Uint8Array(px * px * 4);
   renderer.readRenderTargetPixels(target, 0, 0, px, px, bytes);
   renderer.setRenderTarget(null);

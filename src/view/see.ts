@@ -34,6 +34,13 @@ export function aimSeeThrough(which: 0 | 1, at: THREE.Vector3, camera: THREE.Cam
   const p = V.copy(at).applyMatrix4(camera.matrixWorldInverse);
   uSee.value[which]!.set(p.x, p.y, p.z, size);
 }
+/** Draws another scene without holes: the rooms of the corners and the pictures of the things have their own cameras. */
+export function withoutHoles(draw: () => void): void {
+  const [a, b] = uSee.value as [THREE.Vector4, THREE.Vector4], keep = [a.w, b.w, uClose.value, uCloseFew.value] as const;
+  a.w = b.w = 0; uClose.value = uCloseFew.value = 1e-4;
+  draw();
+  [a.w, b.w, uClose.value, uCloseFew.value] = keep;
+}
 const V = new THREE.Vector3();
 
 const HEAD = '#ifdef SEE\nvarying vec3 vSee;\nuniform vec4 uSee[ 2 ];\nuniform float uClose;\n#endif\n';

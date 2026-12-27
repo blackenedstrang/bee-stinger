@@ -59,6 +59,10 @@ describe('honey shapes', () => {
     const o = quiet(1); o.shots.push({ id: 900, kind: 'rock', x: o.bee.x, y: o.bee.y + 1, z: o.bee.z - 7, vx: 0, vy: 1, vz: 12, r: 0.6, t: 0 }); run(o, 0.8); expect(o.bee.hearts).toBe(2.5);
     w.foes = []; const z = w.bee.z; run(w, 1.5, { z: 1 }); expect(w.bee.z).toBeLessThan(z - 6);
   });
+  it('a wall stands far enough away to see past it, but always in front of an enemy that is near', () => {
+    const w = quiet(1); place(w, 'wall'); expect(w.bee.z - w.shapes[0]!.z).toBeGreaterThan(4);
+    for (const ahead of [4.6, 5.2, 7]) { const o = quiet(1), f = bear(o, ahead); f.state = 'sleep'; place(o, 'wall'); const s = o.shapes[0]!; expect(s.z, String(ahead)).toBeGreaterThan(f.z + 0.5); expect(s.z).toBeLessThan(o.bee.z - 1.5); }
+  });
   it('a wall in the air protects a bee in the air', () => {
     const w = quiet(1); w.bee.y += 5; w.bee.grounded = false; run(w, 0.2); place(w, 'wall');
     expect(w.shapes[0]!.y).toBeGreaterThan(w.ground(w.bee.x, w.bee.z) + 3);

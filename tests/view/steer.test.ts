@@ -69,6 +69,23 @@ describe('the pad in the beehive', () => {
       expect(got).toBe(n);
     }
   });
+  it('brings the bee to the mirror and to the table with the statue', () => {
+    for (const kind of ['mirror', 'statue'] as const) for (const cam of [0, 2]) {
+      const h = new Hive(3, (n) => n < 5, false), s = h.spots.find((q) => q.kind === kind)!;
+      for (let t = 0; t < 6 && h.near?.kind !== kind; t += DT) {
+        const dx = s.x - h.bee.x, dz = s.z - h.bee.z, far = Math.hypot(dx, dz);
+        expect(h.step(DT, hiveSteer(pad({ x: (Math.cos(cam) * dx - Math.sin(cam) * dz) / far, z: (-Math.sin(cam) * dx - Math.cos(cam) * dz) / far }), h.bee, cam, DT))).toBe(null);
+      }
+      expect(h.near?.kind).toBe(kind);
+    }
+  });
+  it('lets the honey wheel and the new shape through, and the shape goes to where the bee looks', () => {
+    const w = quiet(), s = new SideSteer(); w.bee.z = -9; w.bee.x = w.slice(-9).cx; w.bee.honey = 100;
+    for (let t = 0; t < 0.5; t += DT) w.step(DT, s.step(pad({ x: 1 }), w, 0, DT));
+    expect(s.step(pad({ wheel: 'wall' }), w, 0, DT).wheel).toBe('wall');
+    const at = w.bee.z; w.step(DT, s.step(pad({ place: 'wall' }), w, 0, DT));
+    expect(w.shapes).toHaveLength(1); expect(w.shapes[0]!.z).toBeLessThan(at - 2);
+  });
   it('moves the bee to where the stick points on the screen', () => {
     for (const cam of [0, 1, -2]) {
       const h = new Hive(0, () => false, false);

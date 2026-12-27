@@ -14,7 +14,7 @@ export const T = {
   /** Shapes made of honey. `slow`: how fast the game runs while the wheel is open. `warn`: the last seconds, when a shape wobbles. */
   sculpt: {
     most: 3 /* designer */, slow: 0.25, warn: 4, lure: 17, lick: 1.4,
-    wall: { cost: 15, life: 15, ahead: 3, w: 3.8, h: 2.6, d: 0.7 },
+    wall: { cost: 15, life: 15, ahead: 4.4, w: 3.8, h: 2.6, d: 0.7 },
     step: { cost: 10, life: 18, ahead: 3.3, w: 2.8, h: 1.3, d: 2.8 },
     bear: { cost: 20, life: 14, ahead: 4.5, w: 1.5, h: 1.8, d: 1.5 },
   },

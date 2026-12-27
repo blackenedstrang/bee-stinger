@@ -3,13 +3,15 @@ import { T } from '../sim/tuning';
 import type { Input, ShapeKind, Theme } from '../sim/types';
 import { makeFace, type GrabState } from './buttons';
 import { h } from './dom';
-import { BUTTONS, followThumb, HOLD_MS, HOLD_SLOP, lookTurn, stickValue, type ActionKey } from './logic';
+import { BUTTONS, followThumb, HOLD_LATE, HOLD_MS, HOLD_SLOP, lookTurn, stickValue, wheelPush, WHEEL, type ActionKey } from './logic';
 import { createWheel } from './wheel';
 
 const RADIUS = 72;
 const DEAD = 0.12;
 /** A finger on a button turns the view only after it has moved this far, so a press does not shake the view. */
 const SLOP = 8;
+/** The caught mouse has no finger, so its hold on Honey has this number. Real pointers count from 0. */
+const MOUSE = -1;
 /** Turn of the arrow keys for one step of the game, at 60 steps a second. */
 const KEY_TURN = 0.04;
 
@@ -21,7 +23,7 @@ const KEYS: Record<string, KeyName> = {
   Space: 'up', KeyJ: 'sting', KeyK: 'honey', KeyE: 'grab',
 };
 
-/** With K held, these choose a shape of honey. */
+/** With K or the right mouse button held, these choose a shape of honey. */
 const DIGITS: Record<string, ShapeKind> = { Digit1: 'wall', Digit2: 'step', Digit3: 'bear', Numpad1: 'wall', Numpad2: 'step', Numpad3: 'bear' };
 
 const LABEL: Record<ActionKey, string> = { sting: 'Sting', up: 'Up', honey: 'Honey', grab: 'Grab' };
@@ -49,7 +51,10 @@ export interface Pad {
   setFlat(on: boolean): void;
   /** The mouse: a turn in points, a held button, and a click that works like a finger. See mouse.ts. */
   turnBy(dx: number, dy: number): void;
-  press(key: ActionKey, down: boolean): void;
+  /** `cancelled`: the browser took the mouse away, so a held Honey button does nothing. */
+  press(key: ActionKey, down: boolean, cancelled?: boolean): void;
+  /** The wheel of honey shapes is open. */
+  readonly choosing: boolean;
   land(e: PointerEvent): void;
   lift(id: number): void;
 }
@@ -100,21 +105,26 @@ export function createPad(): Pad {
   /** Presses since the last read, so that a very short tap is not lost. */
   const tapped = new Set<KeyName>();
 
-  /** The press of the Honey button that can still open the wheel. `id` is the finger, or null for the key K. */
+  /** The press of the Honey button that can still open the wheel. `id` is the finger, MOUSE for the right mouse button, or null for the key K. */
   let hold: { id: number | null; at: number; x: number; y: number; moved: number } | null = null;
   let place: ShapeKind | null = null;
+  /** Where the caught mouse points on the wheel, seen from its middle. */
+  const push = { x: 0, y: 0 };
   function startHold(id: number | null, x: number, y: number): void { hold ??= { id, at: performance.now(), x, y, moved: 0 }; }
   /** A short press throws honey, and a long one places the chosen shape. */
   function endHold(id: number | null, cancelled = false): void {
     if (!hold || hold.id !== id) return;
-    if (!cancelled) { if (wheel.shown) place = wheel.choice; else tapped.add('honey'); }
+    // A child often presses a little too long. The wheel that opened just now and got no choice is still a short press.
+    const short = !wheel.shown || (!wheel.choice && performance.now() - hold.at < HOLD_LATE);
+    if (!cancelled) { if (short) tapped.add('honey'); else place = wheel.choice; }
     hold = null;
     wheel.close();
   }
   function openWheel(): void {
     if (!hold || wheel.shown || button('honey').el.hidden) return;
     const r = el.getBoundingClientRect(), b = button('honey').el.getBoundingClientRect();
-    if (hold.id === null) wheel.open(b.left + b.width / 2 - r.left, b.top + b.height / 2 - r.top); else wheel.open(hold.x - r.left, hold.y - r.top);
+    push.x = push.y = 0;
+    if (hold.id === null || hold.id === MOUSE) wheel.open(b.left + b.width / 2 - r.left, b.top + b.height / 2 - r.top); else wheel.open(hold.x - r.left, hold.y - r.top);
     // This thumb now moves over the wheel. It does not turn the view.
     if (looker === hold.id) looker = null;
   }
@@ -265,8 +275,10 @@ export function createPad(): Pad {
     key(e, down, active) {
       const shape = DIGITS[e.code];
       if (shape) {
-        if (!down || !active || hold?.id !== null) return false;
+        if (!down || !active || !hold || (hold.id !== null && hold.id !== MOUSE)) return false;
         openWheel(); wheel.pick(shape);
+        // The mouse goes on from the chosen picture.
+        const p = WHEEL.places.find((q) => q.kind === shape)!; push.x = p.x; push.y = p.y;
         return true;
       }
       const name = KEYS[e.code];
@@ -314,14 +326,18 @@ export function createPad(): Pad {
     },
     setFlat(on) { flat = on; },
     turnBy(dx, dy) {
+      // The mouse moves over the wheel, and the view stands still.
+      if (hold?.id === MOUSE && wheel.shown) { const p = wheelPush(push.x + dx, push.y + dy); push.x = p.x; push.y = p.y; wheel.push(p.x, p.y); return; }
       const t = lookTurn(dx, dy, speed, swapY);
       turn.x += t.x;
       turn.y += t.y;
     },
-    press(key, down) {
-      if (down) { mouse.add(key); tapped.add(key); } else mouse.delete(key);
+    press(key, down, cancelled) {
+      if (!down) { if (mouse.delete(key) && key === 'honey') endHold(MOUSE, cancelled); }
+      else { mouse.add(key); if (key === 'honey') startHold(MOUSE, 0, 0); else tapped.add(key); }
       paint();
     },
+    get choosing() { return wheel.shown; },
     land: (e) => land(view, e, null),
     lift,
   };

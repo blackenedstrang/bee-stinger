@@ -11,6 +11,8 @@ export interface Wheel {
   open(x: number, y: number): void;
   /** The finger moved. */
   move(x: number, y: number): void;
+  /** The same, seen from the middle of the wheel: a caught mouse has no place on the screen. */
+  push(x: number, y: number): void;
   pick(kind: ShapeKind): void;
   close(): void;
   /** The chosen shape does not fit here. */
@@ -50,6 +52,7 @@ export function createWheel(costs: Record<ShapeKind, number>, size: () => { widt
       el.hidden = false;
     },
     move(x, y) { choose(wheelAt(x - cx, y - cy)); },
+    push(x, y) { choose(wheelAt(x, y)); },
     pick(kind) { choose(kind); },
     close() { el.hidden = true; choose(null); },
     setHoney(amount) { for (const i of items) i.el.classList.toggle('poor', amount < costs[i.kind]); },

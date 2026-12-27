@@ -41,6 +41,7 @@
 .power.ending .left i { background: #e4472f; }
 .aura { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s; }
 .aura.on { opacity: 1; }
+.play-layer:not([data-view="eyes"]) .aura { opacity: 0; }
 .aura.shield { background: radial-gradient(ellipse at center, transparent 62%, rgb(255 190 40 / 0.3) 88%, rgb(255 226 122 / 0.7) 100%); }
 .aura.bubble { background: radial-gradient(ellipse at 24% 18%, rgb(255 255 255 / 0.75) 0 4%, transparent 9%), radial-gradient(ellipse at 80% 84%, rgb(255 255 255 / 0.5) 0 2%, transparent 5%), radial-gradient(ellipse at center, transparent 55%, rgb(150 230 255 / 0.35) 78%, rgb(230 180 255 / 0.55) 92%, rgb(255 255 255 / 0.8) 100%); }
 .aura.super { background: radial-gradient(ellipse at center, transparent 66%, rgb(255 110 30 / 0.55) 100%); animation: glow 0.5s ease-in-out infinite alternate; }
@@ -54,3 +55,5 @@
 .pause-bee:has(.worn) { margin-top: 34px; }
 .hero-bee:has(.worn) { margin-top: 56px; }
 @media (prefers-reduced-motion: reduce) { .power, .aura { animation: none !important; } }
+/* On a low screen the open wheel needs the corner with the round buttons. */
+@media (max-height: 480px) { .play-layer:has(.wheel:not([hidden])) .corner-right { opacity: 0.12; } }

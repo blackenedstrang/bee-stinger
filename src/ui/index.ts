@@ -131,11 +131,13 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   /** The button, the key V, the wheel, and the settings all end here, so the save always holds the view. */
   function setView(v: ViewName, tell = true): void {
     if (store.data.settings.view !== v) { store.data.settings.view = v; store.write(); }
-    pad.setFlat(v === 'side');
+    follow(v);
     actions.view(v);
     if (tell) hud.tellView(v);
   }
-  pad.setFlat(store.data.settings.view === 'side');
+  /** From outside the player sees the shield on the bee, so the light at the edge of the screen is only for the eyes. */
+  function follow(v: ViewName): void { pad.setFlat(v === 'side'); play.dataset.view = v; }
+  follow(store.data.settings.view);
   let lostAt = -1e9, typed = false;
   const mouse = createMouse({
     play, pad, playing: () => playing(screen) && !story,

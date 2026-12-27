@@ -4,14 +4,14 @@
  */
 import { clamp } from './math';
 import { T } from './tuning';
-import type { Bee, Bouncer, Chest, Door, Ghost, News, Post, Shape, ShapeKind, Slice, Solid, Switch, Vec } from './types';
+import type { Bee, Bouncer, Chest, Door, Foe, Ghost, News, Post, Shape, ShapeKind, Slice, Solid, Switch, Vec } from './types';
 
 export const SHAPES: readonly ShapeKind[] = ['wall', 'step', 'bear'];
 
 /** The part of the world that the shapes need. */
 export interface Place {
   readonly bee: Bee; readonly time: number; readonly phase: 'way' | 'fight' | 'over' | 'done'; readonly endZ: number;
-  readonly doors: readonly Door[]; readonly solids: readonly Solid[]; readonly switches: readonly Switch[]; readonly bouncers: readonly Bouncer[]; readonly posts: readonly Post[];
+  readonly doors: readonly Door[]; readonly solids: readonly Solid[]; readonly switches: readonly Switch[]; readonly bouncers: readonly Bouncer[]; readonly posts: readonly Post[]; readonly foes: readonly Foe[];
   readonly chest: Chest | null; readonly arena: { z0: number; z1: number };
   slice(z: number): Slice; ground(x: number, z: number): number;
   /** The place that carries a thing at (x, z), if its feet are at y or above. */
@@ -34,9 +34,11 @@ export class Sculpt {
   // ---------- where a shape can stand ----------
   /** The place in front of the bee. If something is in the way there, a little nearer or farther. */
   where(kind: ShapeKind): Ghost {
-    let first: Ghost | null = null;
+    let first: Ghost | null = null, ahead: number = T.sculpt[kind].ahead;
+    // A wall stands between the bee and an enemy that is already near.
+    if (kind === 'wall') for (const f of this.w.foes) if (f.state !== 'down') { const q = local(this.w.bee, f); if (Math.abs(q.side) < T.sculpt.wall.w / 2 && q.ahead > 2.5) ahead = Math.min(ahead, Math.max(2.4, q.ahead - 1.7)); }
     for (const more of [0, -0.6, 0.7, 1.5]) {
-      const g = this.at(kind, T.sculpt[kind].ahead + more);
+      const g = this.at(kind, ahead + more);
       if (g.ok) return g;
       first ??= g;
     }

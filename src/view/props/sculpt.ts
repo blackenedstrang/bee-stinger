@@ -51,12 +51,20 @@ const MAKE: Record<ShapeKind, () => Skin> = {
 };
 export const shapeGeometry = (kind: ShapeKind): THREE.BufferGeometry => once(`honey-${kind}`, () => join(MAKE[kind]()));
 
+/** A wall this near to the bee, in meters, is half clear, and a wall farther away than the second number is solid. */
+const CLEAR = { from: 3.2, to: 7.5, least: 0.42 };
+
 export function makeShape(kind: ShapeKind) {
-  const p = new Prop(shapeGeometry(kind));
+  const p = new Prop(shapeGeometry(kind)), skin = p.mesh.material as THREE.Material;
+  // All shapes use the shader with alpha from the start, so no new shader is made when the bee comes near.
+  skin.transparent = true; p.mesh.renderOrder = 1;
   return {
     root: p.mesh,
-    /** `t`: its age. `left`: seconds until it is gone. `hit`: seconds since something touched it. `deep`: from the top of a step to the ground. */
-    set(s: { t: number; left: number; hit: number; time: number; deep: number }): void {
+    /** `t`: its age. `left`: seconds until it is gone. `hit`: seconds since something touched it. `deep`: from the top of a step to the ground. `far`: meters to the bee, if the wall can hide something from the player. */
+    set(s: { t: number; left: number; hit: number; time: number; deep: number; far?: number }): void {
+      // The player must see the enemies behind the wall, so it gets clear like yellow glass. A step stays solid: the bee stands on it.
+      const k = max(0, min(1, ((s.far ?? 99) - CLEAR.from) / (CLEAR.to - CLEAR.from)));
+      skin.opacity = kind === 'step' ? 1 : CLEAR.least + (1 - CLEAR.least) * k * k * (3 - 2 * k);
       const up = min(1, s.t / 0.35), pop = up < 1 ? 1 + 0.25 * sin(up * PI) : 1, warn = max(0, min(1, 1 - s.left / T.sculpt.warn));
       const shake = Math.exp(-s.hit * 5) * sin(s.hit * 34) * 0.09, wob = warn * 0.05 * sin(s.time * (7 + warn * 9));
       // It gets lower and wider, blinks lighter, and its drops run faster and faster.

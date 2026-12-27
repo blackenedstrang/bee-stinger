@@ -105,31 +105,45 @@ const MAKE: Record<ItemKind, () => Skin> = {
   },
 };
 
-/** The thin skin of a soap bubble. It is only drawn from outside, so a bee inside of it sees nothing of it. */
-export function makeSkin(color: number, more = 1): { mesh: THREE.Mesh; power: { value: number } } {
-  const power = { value: more }, time = { value: 0 };
+/** What the skin of a ball looks like. `e` is 0 in the middle and 1 at the edge, `vP` is the place on the ball. */
+const LOOKS = {
+  // A soap bubble: rainbow colors at the edge and two bright spots.
+  soap: `vec3 film = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + e * 7.0 + n.y * 2.5);
+    float spot = smoothstep(0.93, 0.97, dot(n, normalize(vec3(-0.45, 0.6, 0.66)))) + 0.6 * smoothstep(0.975, 0.99, dot(n, normalize(vec3(0.5, -0.45, 0.74))));
+    vec3 c = mix(mix(color, film, 0.35), vec3(1.0), 0.35 * e + spot); float a = 0.1 + 0.75 * pow(e, 2.2) + spot;`,
+  // A shield of honey: golden cells, and a ring of light that runs over it.
+  comb: `vec2 q = vec2(atan(vP.x, vP.z) * 2.86, vP.y * 3.4), s = vec2(1.0, 1.7320508);
+    vec4 cells = floor(vec4(q, q - vec2(0.5, 1.0)) / s.xyxy) + 0.5, d = vec4(q - cells.xy * s, q - (cells.zw + 0.5) * s);
+    vec2 h = abs(dot(d.xy, d.xy) < dot(d.zw, d.zw) ? d.xy : d.zw);
+    float line = smoothstep(0.36, 0.46, max(dot(h, s * 0.5), h.x)) * smoothstep(0.98, 0.8, abs(vP.y)), run = smoothstep(0.25, 0.0, abs(vP.y - 1.5 + mod(time * 0.9, 3.0)));
+    vec3 c = mix(color, vec3(1.0, 0.95, 0.7), 0.6 * run + 0.25 * e); float a = 0.12 + 0.55 * line * (0.45 + 0.55 * e) + 0.6 * pow(e, 2.5) + 0.25 * run;`,
+  // Fire: bright in the middle, with a wild edge.
+  fire: `float w = 0.5 + 0.5 * sin(vP.x * 9.0 + time * 17.0) * sin(vP.y * 8.0 - time * 23.0), m = 1.0 - e;
+    vec3 c = mix(color, vec3(1.0, 0.9, 0.35), smoothstep(0.45, 1.0, m)); float a = smoothstep(0.05 + 0.3 * w, 1.0, m) * 0.8;`,
+};
+/** A thin ball around a thing. It is only drawn from outside. */
+export function makeSkin(color: number, look: keyof typeof LOOKS = 'soap'): THREE.Mesh {
+  const time = { value: 0 };
   const mesh = new THREE.Mesh(once('bubble-skin', () => new THREE.SphereGeometry(1, 24, 16)), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color(color) }, power, time },
-    vertexShader: 'varying vec3 vN; varying vec3 vV; uniform float time; void main() { vec3 p = position * (1.0 + 0.035 * sin(position.y * 5.0 + time * 3.0) * sin(position.x * 4.0 + time * 2.0)); vec4 m = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
-    fragmentShader: `varying vec3 vN; varying vec3 vV; uniform vec3 color; uniform float power;
+    transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color(color) }, time },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float time; void main() { vP = position; vec3 p = position * (1.0 + 0.035 * sin(position.y * 5.0 + time * 3.0) * sin(position.x * 4.0 + time * 2.0)); vec4 m = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
+    fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform vec3 color; uniform float time;
       void main() {
         vec3 n = normalize(vN); float e = 1.0 - max(0.0, dot(n, normalize(vV)));
-        vec3 film = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + e * 7.0 + n.y * 2.5);
-        float spot = smoothstep(0.93, 0.97, dot(n, normalize(vec3(-0.45, 0.6, 0.66)))) + 0.6 * smoothstep(0.975, 0.99, dot(n, normalize(vec3(0.5, -0.45, 0.74))));
-        vec3 c = mix(mix(color, film, 0.35), vec3(1.0), 0.35 * e + spot);
-        gl_FragColor = vec4(c, clamp((0.1 + 0.75 * pow(e, 2.2) + spot) * power, 0.0, 1.0));
+        ${LOOKS[look]}
+        gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
         #include <colorspace_fragment>
       }`,
   }));
   mesh.onBeforeRender = () => { time.value = performance.now() / 1000; };
-  return { mesh, power };
+  return mesh;
 }
 
 export function makeItem(kind: ItemKind) {
   const p = new Prop(once(`item-${kind}`, () => join(MAKE[kind]()))), root = new THREE.Group();
   root.add(p.mesh);
   const skin = kind === 'bubble' ? makeSkin(0x9fe8ff) : null;
-  if (skin) { skin.mesh.scale.setScalar(0.72); root.add(skin.mesh); }
+  if (skin) { skin.scale.setScalar(0.72); root.add(skin); }
   return {
     root, mesh: p.mesh,
     /** `got`: -1, or the seconds since the bee took it. */
@@ -140,7 +154,7 @@ export function makeItem(kind: ItemKind) {
       root.scale.setScalar((1 + 0.05 * sin(t * 4)) * (1 + gone * 0.7) * (1 - gone * gone));
       p.hot = 0.25 + 0.2 * sin(t * 4.5) + gone * 0.5; p.glow = 1 + 0.35 * sin(t * 4.5);
       const spin = kind === 'whistle' || kind === 'magnet' ? 0.7 * sin(t * 1.4) : kind === 'heart' || kind === 'shield' ? 0.9 * sin(t * 1.2) : t * 1.7, y = 0.12 * sin(t * 2.2), tilt = kind === 'key' ? 0.35 : kind === 'whistle' ? 0.2 + 0.12 * sin(t * 13) * max(0, sin(t * 2)) : 0;
-      p.mesh.rotation.set(0, spin, tilt); p.mesh.position.y = y; if (skin) { skin.mesh.position.y = y; }
+      p.mesh.rotation.set(0, spin, tilt); p.mesh.position.y = y; if (skin) { skin.position.y = y; }
       const beat = kind === 'heart' ? 1 + 0.12 * max(0, sin(t * 6)) : 1;
       p.move(0, 0, 0, 0, 0, 0, 0, beat);
       if (kind === 'heart') p.move(1, 0, 0, 0);

@@ -10,13 +10,17 @@ import type { World } from '../sim/world';
 import type { Model, Pose } from './contract';
 import { makeBee } from './models';
 import { makeHat, wearHat } from './models/hats';
+import { calm, makeHero, type Hero } from './models/hero';
 import { block } from './props/kit';
 import { makeChest, makeDrops, makeItem, makeSkin } from './props/items';
 import { makeMirror, makePlinth } from './props/corners';
 import { makeGhost, makeShape } from './props/sculpt';
+import { seeShader, seeThrough } from './see';
 
 const { min, max, sin, cos, hypot } = Math;
 const DROPS = 24;
+/** The powers of the bee as they look from outside. The eyes view shows them as light at the edge of the screen. */
+const HALOS = ['shield', 'bubble', 'super', 'magnet'] as const;
 
 /** The blocks of the statue as one mesh. The view of the hive and the page of the statue share it. */
 export class StatueMesh {
@@ -25,7 +29,9 @@ export class StatueMesh {
   constructor(private statue: Statue) {
     const raw = block([0, 0, 0], [0.98, 0.98, 0.98], 0.09), g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(raw.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(raw.n, 3)); g.setIndex(raw.i);
-    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshPhongMaterial({ shininess: 90, specular: 0x886633, emissive: 0x2a1604 }), SIZE ** 3);
+    const honey = seeThrough(new THREE.MeshPhongMaterial({ shininess: 90, specular: 0x886633, emissive: 0x2a1604 }));
+    honey.onBeforeCompile = (s) => seeShader(s);
+    this.mesh = new THREE.InstancedMesh(g, honey, SIZE ** 3);
     this.mesh.frustumCulled = false;
     this.mesh.setColorAt(0, new THREE.Color());
   }
@@ -53,12 +59,17 @@ export class Extras {
   private prize: THREE.Mesh | null = null;
   private ghost = makeGhost();
   private drops = makeDrops(DROPS);
-  private skins = { bubble: makeSkin(0x9fe8ff), shield: makeSkin(0xffc93a) };
+  private item = makeItem('magnet');
+  private halos = { bubble: makeSkin(0x9fe8ff), shield: makeSkin(0xffb81c, 'comb'), super: makeSkin(0xff5a14, 'fire'), magnet: this.item.root };
+  private magnet = this.item.root;
   private helpers: Model[] = [];
-  private mirror: { root: THREE.Object3D; bee: Model; near: number; hat: number } | null = null;
+  private mirror: { bee: Hero; hat: number } | null = null;
   private statueMesh: StatueMesh;
-  private poses: Pose[] = [0, 1, 2].map(() => ({ state: 'wait', t: 0, time: 0, speed: 0, flash: 0 }));
+  private poses: Pose[] = [0, 1].map(() => ({ state: 'wait', t: 0, time: 0, speed: 0, flash: 0 }));
+  private mine = calm();
   private m = new THREE.Matrix4();
+  /** The number of the hat on the head of the player. */
+  get hat(): number { return this.hats().hat; }
 
   constructor(private hats: () => Hats, statue: Statue) { this.statueMesh = new StatueMesh(statue); }
 
@@ -86,7 +97,7 @@ export class Extras {
       this.chest = makeChest(); this.chest.root.position.set(w.chest.x, w.chest.y, w.chest.z); this.chest.root.rotation.y = w.chest.yaw; this.root.add(this.chest.root);
       this.prize = makeHat(w.chest.hat); if (this.prize) { this.prize.visible = false; this.root.add(this.prize); }
     }
-    this.root.add(this.ghost.root, this.drops, this.skins.bubble.mesh, this.skins.shield.mesh);
+    this.root.add(this.ghost.root, this.drops, ...HALOS.map((k) => this.halos[k]));
     this.drops.count = 0; this.ghost.root.visible = false;
     if (w.items.some((i) => i.kind === 'whistle')) { this.helper(0); this.helper(1); }
     // One of each shape is made while the level loads, so that the first one does not stop the game.
@@ -97,9 +108,9 @@ export class Extras {
     this.clear(scene);
     for (const s of hive.spots) {
       if (s.kind === 'mirror') {
-        const p = makeMirror(), bee = makeBee('worker');
-        p.root.position.set(s.x, s.y, s.z); p.root.rotation.y = s.yaw; bee.root.scale.setScalar(2.5); bee.root.position.set(0, 1.05, 0.1); p.root.add(bee.root);
-        this.mirror = { root: p.root, bee, near: 0, hat: -1 }; this.root.add(p.root);
+        const p = makeMirror(), bee = makeHero();
+        p.root.position.set(s.x, s.y, s.z); p.root.rotation.y = s.yaw; bee.root.scale.setScalar(1.67); bee.root.position.set(0, 1.05, 0.1); p.root.add(bee.root);
+        this.mirror = { bee, hat: -1 }; this.root.add(p.root);
       } else {
         const p = makePlinth(); p.root.position.set(s.x, s.y, s.z); p.root.rotation.y = s.yaw + Math.PI; this.root.add(p.root);
         this.statueMesh.mesh.scale.setScalar(0.33); this.statueMesh.mesh.position.set(0, 0.62, 0); p.root.add(this.statueMesh.mesh);
@@ -107,11 +118,12 @@ export class Extras {
     }
   }
 
-  frame(o: { world: World | null; hive: Hive | null }, time: number): void {
-    if (o.world) this.world(o.world, time);
-    else if (o.hive) this.home(o.hive, time);
+  /** `bee` is the own bee if the player sees it from outside, or null in the eyes view. `across`: the camera looks from the side. */
+  frame(o: { world: World | null; hive: Hive | null; bee: { root: THREE.Object3D; scale: number } | null; across: boolean; crowned: boolean }, time: number): void {
+    if (o.world) this.world(o.world, time, o.bee, o.across);
+    else if (o.hive) this.home(o.hive, time, o.crowned, !!o.bee);
   }
-  private world(w: World, time: number): void {
+  private world(w: World, time: number, own: { root: THREE.Object3D; scale: number } | null, across: boolean): void {
     const b = w.bee, g = w.gear;
     for (const i of w.items) { const p = this.items.get(i); if (!p) continue; if (Math.abs(i.z - b.z) > 42) p.root.visible = false; else p.set({ time, got: i.got }); }
     if (w.chest && this.chest) {
@@ -132,7 +144,7 @@ export class Extras {
       let p = this.shapes.get(s.id);
       if (!p) { p = this.spare.get(s.kind)?.pop() ?? makeShape(s.kind); p.root.userData.kind = s.kind; this.root.add(p.root); this.shapes.set(s.id, p); }
       p.root.position.set(s.x, s.y, s.z); p.root.rotation.y = s.yaw; p.root.visible = true;
-      p.set({ t: s.t, left: s.life - s.t, hit: s.hit, time, deep: s.y - s.foot });
+      p.set({ t: s.t, left: s.life - s.t, hit: s.hit, time, deep: s.y - s.foot, far: across ? 99 : hypot(s.x - b.x, s.z - b.z) });
     }
     for (const [id, p] of this.shapes) if (!w.shapes.some((s) => s.id === id)) { p.root.visible = false; this.shapes.delete(id); const k = p.root.userData.kind as string; this.spare.set(k, [...(this.spare.get(k) ?? []), p]); }
     this.ghost.root.visible = !!w.ghost;
@@ -140,25 +152,36 @@ export class Extras {
     this.drops.count = min(DROPS, w.drops.length);
     w.drops.slice(0, DROPS).forEach((d, i) => { const s = 1 + 0.25 * sin(time * 20 + i); this.drops.setMatrixAt(i, this.m.makeScale(s, 2 - s, s).setPosition(d.x, d.y, d.z)); });
     if (this.drops.count) this.drops.instanceMatrix.needsUpdate = true;
-    // Both skins are drawn only from outside, for example when the player looks at the bee from behind.
-    for (const [skin, on, r] of [[this.skins.bubble, g.bubble > 0 && (g.bubble > 2 || sin(time * 18) > -0.3), 1.5], [this.skins.shield, g.shield, 1.15]] as const) { skin.mesh.visible = on; if (on) { skin.mesh.position.set(b.x, b.y + 0.6, b.z); skin.mesh.scale.setScalar(r + 0.05 * sin(time * 5)); } }
+    const on = { bubble: g.bubble > 0 && (g.bubble > 2 || sin(time * 18) > -0.3), shield: g.shield, super: g.power > 0 && (g.power > 2 || sin(time * 18) > -0.3), magnet: g.magnet > 0 && (g.magnet > 2 || sin(time * 18) > -0.3) };
+    this.item.set({ time, got: -1 });
+    for (const k of HALOS) this.halos[k].visible = !!own && on[k];
+    if (own) {
+      const q = own.scale, s = sin(own.root.rotation.y), c = cos(own.root.rotation.y), at = (o: THREE.Object3D, ahead: number, up: number, side: number, size: number) => { o.position.set(b.x + (-s * ahead + c * side) * q, b.y + up * q, b.z + (-c * ahead - s * side) * q); o.scale.setScalar(size * q); };
+      at(this.halos.bubble, -0.05, 0.75, 0, 1.45 + 0.05 * sin(time * 5)); at(this.halos.shield, -0.05, 0.72, 0, 1.2 + 0.03 * sin(time * 5));
+      // The stinger glows like fire. The magnet flies around the bee.
+      const jab = b.stung < 0.4 ? sin((b.stung / 0.4) * Math.PI) : 0;
+      at(this.halos.super, -0.95 + 1.1 * jab, 0.42 - 0.1 * jab, 0, 0.34 + 0.04 * sin(time * 23) + 0.2 * jab);
+      at(this.magnet, 0.85 * cos(time * 1.9), 1.2 + 0.12 * sin(time * 3), 0.85 * sin(time * 1.9), 0.5);
+    }
     w.helpers.forEach((h, i) => {
       const m = this.helper(i), p = this.poses[i]!; m.root.visible = true;
       m.root.position.set(h.x, h.y - 0.3, h.z); m.root.rotation.y = h.yaw; m.root.rotation.x = h.stung < 0.3 ? 0.7 : 0; p.time = time + i; p.speed = min(8, h.speed); m.pose(p);
     });
     for (let i = w.helpers.length; i < this.helpers.length; i++) if (time > 1) this.helpers[i]!.root.visible = false;
   }
-  private home(hive: Hive, time: number): void {
+  private home(hive: Hive, time: number, crowned: boolean, outside: boolean): void {
     const b = hive.bee, k = this.mirror, at = hive.spots.find((s) => s.kind === 'mirror');
     this.statueMesh.sync();
     if (!k || !at) return;
     const { hat } = this.hats();
     if (k.hat !== hat) { k.hat = hat; wearHat(k.bee.root, hat); }
     // The bee in the mirror does the same as the player, but left and right are swapped as in every mirror.
-    const dx = b.x - at.x, dz = b.z - at.z, side = dx * cos(at.yaw) - dz * sin(at.yaw), far = hypot(dx, dz), p = this.poses[2]!;
+    const dx = b.x - at.x, dz = b.z - at.z, side = dx * cos(at.yaw) - dz * sin(at.yaw), far = hypot(dx, dz), p = this.mine;
     k.bee.root.position.x = max(-0.45, min(0.45, side * 0.16));
     k.bee.root.rotation.y = max(-0.7, min(0.7, -side * 0.14)); k.bee.root.rotation.x = -b.pitch * 0.5;
     k.bee.root.visible = far < 26;
-    p.time = time; p.speed = min(4, hypot(b.vx, b.vz)); k.bee.pose(p);
+    // From outside the own bee stands in front of its picture, so the picture is higher in the glass.
+    k.bee.root.position.y += ((outside ? 1.75 : 1.05) - k.bee.root.position.y) * 0.1;
+    p.time = time; p.ahead = min(4, hypot(b.vx, b.vz)); p.crowned = crowned && !hat; k.bee.pose(p);
   }
 }
