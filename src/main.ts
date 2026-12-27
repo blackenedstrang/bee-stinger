@@ -1,5 +1,6 @@
 import { audio, type Sfx, type Track } from './audio';
 import { LINES } from './audio/lines';
+import { createCorners } from './corners';
 import { isEndlessOpen, isLevelOpen, SaveStore, type DifficultyMode } from './core/save';
 import type { Stats } from './core/stats';
 import { Online } from './online/sync';
@@ -67,8 +68,9 @@ async function main(): Promise<void> {
     resume: () => hold(false),
     restartLevel: () => { keepScore(); keepCounts(); audio.resume(); if (run?.kind === 'story') begin(LEVELS[run.n - 1]!); else startEndless(); },
     goHome: () => { keepScore(); keepCounts(); online.flush(); audio.resume(); goHome(); },
+    hats: () => corners.hats(ui),
   });
-  const stage = new Stage(document.getElementById('game')!);
+  const stage = new Stage(document.getElementById('game')!), corners = createCorners(stage, store, openStorage());
 
   /** What the doors of the hive show. */
   const doorsOf = () => `${store.data.finished} ${store.data.openAll}`;
@@ -115,6 +117,7 @@ async function main(): Promise<void> {
     stage.showWorld(world);
     ui.releaseControls();
     ui.showGame();
+    ui.setWorld(def.theme);
     ui.banner(def.name);
     audio.music(MUSIC(def.theme));
     paused = false;
@@ -151,13 +154,17 @@ async function main(): Promise<void> {
       else if (n.type === 'say') say(n.line);
       else if (n.type === 'tell') ui.caption(n.text, readMs(n.text), true);
       else if (n.type === 'hurt') ui.hurt();
-      else if (n.type === 'won') void won(w);
+      else if (n.type === 'hat') { const first = store.findHat(n.hat); if (first) ui.banner('A new hat!'); say(first ? 'hat_new' : 'hat_again'); } else if (n.type === 'won') void won(w);
     }
   }
+  /** A friend explains each corner of the hive the first time that the bee comes near it. */
+  const told = new Set<string>();
+  function corner(kind: 'mirror' | 'statue'): void { if (!told.has(kind)) { told.add(kind); say(`hive_${kind}`); } }
   let phase = '';
   function show(w: World): void {
     const b = w.bee, target = w.aim();
     ui.setAim(!!target); stage.armed = !!target; ui.setBlind(Math.min(1, b.blind)); ui.setFast(b.fast / T.bee.fastTime);
+    ui.setGear(w.gear, w.helpers); ui.setBlocked(!!w.ghost && !w.ghost.ok);
     ui.setGrab(b.held ? 'throw' : w.nearBox() ? 'take' : 'none');
     ui.hud({ hearts: b.hearts, honey: Math.round(b.honey), honeyOn: true, honeyReady: b.honey >= T.honey.cost, goal: w.goal(), boss: w.boss && w.phase === 'fight' ? { name: w.def.bossName, now: w.boss.lives, max: w.boss.max } : null, canFly: w.fly, score: run?.kind === 'endless' ? run.score + w.score : null });
     if (w.phase !== phase) { phase = w.phase; if (phase === 'fight') audio.music(w.def.boss === 'king' ? 'king' : 'boss'); else if (phase === 'way') audio.music(MUSIC(w.theme)); }
@@ -168,6 +175,7 @@ async function main(): Promise<void> {
     requestAnimationFrame(loop);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (corners.frame(dt)) return;
     if (paused || (world && loading)) return;
     tally.seconds += dt;
     if (tally.seconds > 15) keepCounts();
@@ -183,8 +191,10 @@ async function main(): Promise<void> {
       news(w);
       if (world === w) show(w);
     } else if (hive) {
-      const n = hive.step(dt, ui.read());
-      if (n !== null) { audio.sfx('door'); if (n === 0) startEndless(); else void playLevel(n); }
+      const input = ui.read(), n = hive.step(dt, input), near = hive.near?.kind;
+      ui.setGrab(near ?? 'none');
+      if (near) corner(near);
+      if (near && input.grab) { audio.sfx('tap'); if (near === 'mirror') corners.hats(ui); else corners.statuePage(ui); } else if (n !== null) { audio.sfx('door'); if (n === 0) startEndless(); else void playLevel(n); }
     }
     stage.frame(dt);
   };
@@ -219,7 +229,7 @@ async function main(): Promise<void> {
         endless: (seed: number, lap: number) => { run = { kind: 'endless', seed, lap, score: 0, mode: store.data.mode }; begin(endlessLevel(seed, lap)); },
         robot: (on: boolean, times = 1) => { robot = on ? createRobot() : null; speed = times; },
         plan: (dt: number) => { thumbs ??= createRobot(); return world ? thumbs(world, dt) : null; },
-        home: () => goHome(),
+        home: () => goHome(), corners, news: () => world && news(world),
         state: () => world && { n: world.n, phase: world.phase, zone: world.zone, time: world.time, deaths: world.deaths, x: world.bee.x, y: world.bee.y, z: world.bee.z, yaw: world.bee.yaw, pitch: world.bee.pitch, hearts: world.bee.hearts, honey: world.bee.honey, lives: world.boss?.lives ?? null, paused },
       },
     });

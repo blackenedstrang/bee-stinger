@@ -6,6 +6,7 @@ import type { Bee, News } from '../sim/types';
 import type { World } from '../sim/world';
 import type { Body, Model, Pose, Scenery } from './contract';
 import { Effects } from './effects';
+import type { Extras } from './extras';
 import { makeBee, makeBody, makeBoss, makeFoe } from './models';
 import { makeBouncer, makeBox, makeDoor, makeFlower, makeLever, makePad, makePlate, makePost, makeRing, makeShot } from './props';
 import { makeHive, makeScenery } from './scenery';
@@ -19,6 +20,8 @@ const FOV = 72;
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly effects = new Effects();
+  /** Items, honey shapes, hats, and the corners of the hive. main.ts sets it before the first picture. */
+  extras: Extras | null = null;
   private camera = new THREE.PerspectiveCamera(FOV, 4 / 3, 0.06, 420);
   private scene = new THREE.Scene();
   private body: Body = makeBody();
@@ -89,6 +92,7 @@ export class Stage {
     this.every.push((time) => { pose.time = time; king.pose(pose); });
     for (let i = 0; i < 6; i++) {
       const bee = this.put(makeBee(i === 5 ? 'sleepy' : 'worker'), { x: 0, y: 0, z: 0 }), own: Pose = { ...pose, speed: 3 };
+      if (i < 5) this.extras?.dress(bee.root, i);
       this.every.push((time) => {
         const a = time * (0.16 + i * 0.03) * (i % 2 ? 1 : -1) + i * 1.3, r = 7 + (i % 3) * 2.6;
         bee.root.position.set(Math.cos(a) * r, 3.5 + (i % 4) * 1.5 + Math.sin(time * 1.3 + i) * 0.4, Math.sin(a) * r);
@@ -96,6 +100,7 @@ export class Stage {
         own.time = time + i; bee.pose(own);
       });
     }
+    this.extras?.showHive(this.scene, hive);
   }
   showWorld(w: World): void {
     this.clear();
@@ -121,10 +126,12 @@ export class Stage {
     for (const q of w.posts) { const p = this.put(makePost(w.theme), q, 75); V.push((time) => p.set({ on: q.on, time })); }
     w.friends.forEach((f, i) => {
       const bee = this.put(makeBee(i % 4 === 3 ? 'sleepy' : 'worker'), f, 55), own: Pose = { state: 'wait', t: 0, time: 0, speed: 0, flash: 0 };
+      if (i % 4 !== 3) this.extras?.dress(bee.root, i);
       V.push((time) => { if (Math.abs(f.z - w.bee.z) > 60) return; bee.root.position.y = f.y + Math.sin(time * 1.8 + i) * 0.25; bee.root.rotation.y = Math.atan2(-(w.bee.x - f.x), -(w.bee.z - f.z)); own.time = time + i; bee.pose(own); });
     });
     for (const kind of ['bear', 'bat', 'baby'] as const) { const m = makeFoe(kind, w.theme); m.root.position.set(0, -50, 0); this.scene.add(m.root); this.ready.set(kind, m); }
     this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
+    this.extras?.showWorld(this.scene, w);
   }
   /** Compiles all materials before the first picture, so that the game does not stop in the middle of a fight. */
   async warmUp(): Promise<void> { await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined); }
@@ -149,6 +156,7 @@ export class Stage {
     for (const f of this.every) f(time);
     if (w) for (const q of this.near) q.root.visible = Math.abs(q.root.position.z - bee.z) < q.far;
     if (w) this.drawWorld(w, dt, time);
+    this.extras?.frame({ world: w, hive: this.hive }, time);
     this.look(bee, dt, time);
     this.scenery!.update(time, this.camera.position);
     this.effects.update(dt);

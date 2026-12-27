@@ -1,6 +1,7 @@
 /** The full-screen pages. Each function builds a fresh element. */
 import { isEndlessOpen, LEVEL_COUNT, LOOK_SPEEDS, type DifficultyMode, type LookSpeed, type SaveData, type Settings } from '../core/save';
 import { button, flyingBee, h, pic } from './dom';
+import { hatPic, withHat } from './worn';
 import { nodeState } from './logic';
 import { bestButton, hello, modeSwitch, nameButton, onlineBlock } from './online';
 import type { Online } from '../online/sync';
@@ -84,6 +85,14 @@ export interface LevelsActions {
   settings(): void;
   best(): void;
   hive(): void;
+  hats(): void;
+}
+
+/** Shows the hat that the bee wears, or a question mark hat if there is none yet. */
+function hatButton(save: SaveData, open: () => void): HTMLButtonElement {
+  const b = button('round hat-button', 'hats', open, hatPic(save.hat || save.hats[0] || 1));
+  b.setAttribute('aria-label', 'My hats');
+  return b;
 }
 
 export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
@@ -110,7 +119,7 @@ export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
   endless.disabled = !endlessOpen;
 
   return h('section', 'page levels',
-    h('header', '', modeSwitch(save.mode, on.mode), h('h2', 'ribbon', 'Levels'), button('round gear', 'settings', () => on.settings(), pic('ui_gear'))),
+    h('header', '', modeSwitch(save.mode, on.mode), h('h2', 'ribbon', 'Levels'), h('div', 'round-pair', hatButton(save, on.hats), button('round gear', 'settings', () => on.settings(), pic('ui_gear')))),
     h('div', 'level-grid', ...cards),
     h('footer', '', endless, bestButton(() => on.best()), button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'To the hive')),
   );
@@ -195,10 +204,10 @@ export function settingsPage(save: SaveData, online: Online, on: SettingsActions
 }
 
 /** In the hive there is nothing to start again and nowhere to fly home to, so `restart` and `quit` are null. */
-export function pausePage(on: { resume(): void; restart: (() => void) | null; quit: (() => void) | null }): HTMLElement {
+export function pausePage(hat: number, on: { resume(): void; restart: (() => void) | null; quit: (() => void) | null }): HTMLElement {
   return h('section', 'page pause-page',
     h('div', 'panel',
-      flyingBee('bee_idle', 'pause-bee'),
+      withHat(flyingBee('bee_idle', 'pause-bee'), hat),
       h('h2', '', 'Paused'),
       button('big play', 'resume', on.resume, h('i', 'triangle'), 'Go on'),
       on.restart ? button('big small honeyed', 'restart', on.restart, 'Start again') : null,
@@ -207,14 +216,14 @@ export function pausePage(on: { resume(): void; restart: (() => void) | null; qu
   );
 }
 
-export function donePage(n: number, home: () => void): HTMLElement {
+export function donePage(n: number, hat: number, home: () => void): HTMLElement {
   const last = n >= LEVEL_COUNT;
   const name = WORLDS[n - 1]?.[0];
   return h('section', 'page level-done',
     h('div', 'rays'),
     h('div', 'stars', ...[1, 2, 3].map((i) => pic('ui_star', `star star-${i}`))),
     h('h2', 'ribbon', last ? 'You are the new king!' : name ? `${name} done!` : 'Level done!'),
-    h('div', 'hero', flyingBee('bee_fly', 'hero-bee'), last ? pic('crown', 'king-crown') : null),
+    h('div', 'hero', withHat(flyingBee('bee_fly', 'hero-bee'), last ? 0 : hat), last ? pic('crown', 'king-crown') : null),
     h('div', 'row', button('big play', 'done-map', home, h('i', 'triangle'), 'Fly home')),
   );
 }

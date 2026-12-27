@@ -1,0 +1,53 @@
+/* The pages over the two rooms of the hive corners, and the chips of the items. */
+.corner { padding: 0; }
+.room { position: absolute; inset: 0; pointer-events: auto; }
+.corner .panel, .corner .tray, .corner .ribbon, .clear-box, .hat-name { position: absolute; }
+.round-pair { display: flex; gap: 14px; }
+.hat-button img { width: 84%; height: 84%; object-fit: contain; }
+.corner .ribbon { top: calc(16px + var(--sat)); left: calc(18px + var(--sal)); pointer-events: none; font-size: 32px; }
+
+.hats-page .panel { right: calc(20px + var(--sar)); top: 50%; translate: 0 -50%; width: min(55vw, 620px); padding: 20px 24px; gap: 14px; animation: none; }
+.hats-page h2 { width: 100%; display: flex; align-items: baseline; justify-content: space-between; font-size: 38px; }
+.hats-page h2 small { font-size: 26px; }
+.hat-grid { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.hat { position: relative; aspect-ratio: 1.12; max-height: 21vh; width: 100%; display: grid; place-items: center; border-radius: 24px; border: 4px solid var(--ink) !important; background: radial-gradient(circle at 50% 35%, #fff, #ffe9a8) !important; box-shadow: 0 5px 0 var(--ink); }
+.hat > img { width: 86%; height: 86%; object-fit: contain; position: absolute; }
+.hat:active:not(:disabled) { translate: 0 4px; box-shadow: 0 1px 0 var(--ink); }
+.hat[aria-pressed="true"] { background: radial-gradient(circle at 50% 35%, #fff, #a9e06a) !important; outline: 5px solid #fff; }
+.hidden-hat { background: #d9c9a4 !important; box-shadow: none; }
+.hidden-hat > img { filter: brightness(0); opacity: 0.32; }
+.where { position: absolute; right: 6px; bottom: 6px; display: flex; align-items: center; gap: 2px; padding: 1px 10px 1px 5px; border-radius: 20px; border: 3px solid var(--ink); background: var(--cream); font-size: 22px; font-weight: 900; }
+.where img { width: 24px; height: 24px; }
+.tell { font-size: 20px; font-weight: 800; }
+.hat-name { left: 22%; bottom: calc(26px + var(--sab)); translate: -50% 0; padding: 6px 26px; border-radius: 999px; border: 4px solid var(--ink); background: var(--cream); box-shadow: 0 5px 0 var(--ink); font-size: 30px; font-weight: 900; white-space: nowrap; pointer-events: none; }
+
+.tray { left: 50%; translate: -50% 0; bottom: calc(18px + var(--sab)); display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 999px; border: 5px solid var(--ink); background: var(--cream); box-shadow: 0 7px 0 var(--ink); }
+.honey-color { width: 78px; height: 78px; border-radius: 50%; border: 5px solid var(--ink) !important; background: var(--c, #fff) !important; display: grid; place-items: center; }
+.honey-color i { width: 44%; height: 26%; margin: -22% 0 0 -22%; border-radius: 50%; background: rgb(255 255 255 / 0.65); rotate: -28deg; }
+.honey-color img { width: 74%; height: 74%; }
+.honey-color[aria-pressed="true"] { scale: 1.16; box-shadow: 0 0 0 5px #fff, 0 0 0 9px var(--ink); }
+.tray .big { min-width: 150px; margin-left: 8px; }
+.clear-box { right: calc(18px + var(--sar)); top: calc(16px + var(--sat)); display: flex; align-items: center; gap: 12px; }
+.clear-box .question { padding: 8px 22px; border-radius: 999px; background: var(--cream); border: 4px solid var(--ink); font-size: 24px; font-weight: 900; }
+.clear-box .big { min-width: 110px; }
+
+/* ---------- what the bee has right now ---------- */
+.powers { display: flex; flex-wrap: wrap; gap: 8px; max-width: 300px; }
+.power { position: relative; width: 66px; height: 66px; border-radius: 22px; border: 4px solid var(--ink); background: radial-gradient(circle at 50% 35%, #8fd4ff, #2f86cc); box-shadow: 0 4px 0 rgb(59 35 20 / 0.5); animation: pop 0.25s ease-out; }
+.power img { width: 100%; height: 100%; padding: 2px; object-fit: contain; }
+.power .left { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 8px; border-radius: 4px; border: 2px solid var(--ink); background: #fff; overflow: hidden; }
+.power .left i { display: block; height: 100%; background: #58b82e; transform-origin: 0 50%; }
+.power.ending { animation: blink 0.35s steps(2) infinite; }
+.power.ending .left i { background: #e4472f; }
+.aura { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s; }
+.aura.on { opacity: 1; }
+.aura.shield { background: radial-gradient(ellipse at center, transparent 62%, rgb(255 190 40 / 0.3) 88%, rgb(255 226 122 / 0.7) 100%); }
+.aura.bubble { background: radial-gradient(ellipse at 24% 18%, rgb(255 255 255 / 0.75) 0 4%, transparent 9%), radial-gradient(ellipse at 80% 84%, rgb(255 255 255 / 0.5) 0 2%, transparent 5%), radial-gradient(ellipse at center, transparent 55%, rgb(150 230 255 / 0.35) 78%, rgb(230 180 255 / 0.55) 92%, rgb(255 255 255 / 0.8) 100%); }
+.aura.super { background: radial-gradient(ellipse at center, transparent 66%, rgb(255 110 30 / 0.55) 100%); animation: glow 0.5s ease-in-out infinite alternate; }
+.aura.super:not(.on) { animation: none; }
+@keyframes blink { 50% { opacity: 0.35; } }
+@keyframes glow { from { opacity: 0.55; } }
+
+/* ---------- the hat on the bee of the pages ---------- */
+.flying .worn { position: absolute; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .power, .aura { animation: none !important; } }

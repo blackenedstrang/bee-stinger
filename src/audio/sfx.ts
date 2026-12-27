@@ -291,6 +291,58 @@ const RECIPES: Record<Sfx, (k: Kit) => void> = {
     k.tone({ dur: 0.28, f: [[0, 200], [0.28, 520]], type: 'sawtooth', gain: 0.08, trem: [40, 0.7],
       filter: ['lowpass', 1800] });
   },
+  // the bee takes an item: a quick sparkle upwards
+  item(k) { k.chime([784, 988, 1319, 1760], 0.04, 0.2, 0.17); k.noise({ at: 0.06, dur: 0.25, gain: 0.06, attack: 0.05, filter: ['highpass', 6000] }); },
+  // two soft heart beats and a warm chord
+  heart(k) {
+    [0, 0.17].forEach((at, i) => k.tone({ at, dur: 0.14, f: [[0, 120 + i * 20], [0.14, 62]], gain: 0.5 }));
+    k.chime([523, 659, 784], 0.05, 0.4, 0.15, 0.3);
+  },
+  // it charges up and crackles
+  power(k) {
+    k.tone({ dur: 0.5, f: [[0, 160], [0.5, 1300]], type: 'sawtooth', gain: 0.15, trem: [44, 0.7], filter: ['lowpass', [[0, 700], [0.5, 4200]], 5] });
+    [0.12, 0.23, 0.31, 0.38].forEach((at) => k.noise({ at, dur: 0.04, gain: 0.32, filter: ['highpass', 3200] }));
+    k.chime([1047, 1568], 0.07, 0.35, 0.16, 0.45);
+  },
+  // blub, blub, blub
+  bubble(k) { [[0, 210], [0.12, 270], [0.23, 350], [0.33, 460]].forEach(([at, f]) => k.tone({ at, dur: 0.12, f: [[0, f], [0.12, f * 2.3]], gain: 0.27, release: 0.05 })); },
+  pop(k) { k.tone({ dur: 0.06, f: [[0, 420], [0.06, 1500]], gain: 0.36 }); k.noise({ at: 0.02, dur: 0.05, gain: 0.35, filter: ['bandpass', 2600, 2] }); },
+  // small metal bells
+  key(k) { [2093, 2637, 2349, 3136].forEach((f, i) => { k.tone({ at: i * 0.075, dur: 0.32, f, type: 'triangle', gain: 0.13, release: 0.28 }); k.tone({ at: i * 0.075, dur: 0.2, f: f * 1.51, gain: 0.05, release: 0.18 }); }); },
+  // a whistle with a pea in it: short, and then long
+  whistle(k) {
+    for (const [at, dur] of [[0, 0.13], [0.19, 0.48]] as const) {
+      k.tone({ at, dur, f: [[0, 1900], [0.03, 2350], [dur, 2250]], type: 'triangle', gain: 0.21, trem: [36, 0.8], vib: [36, 120] });
+      k.noise({ at, dur, gain: 0.1, trem: [36, 0.8], filter: ['bandpass', 2400, 6] });
+    }
+  },
+  // the hit bounces off, and the wax breaks
+  shield(k) {
+    k.tone({ dur: 0.3, f: [[0, 520], [0.05, 1100], [0.3, 380]], type: 'triangle', gain: 0.34, vib: [26, 60] });
+    [0.05, 0.1, 0.16, 0.2].forEach((at, i) => k.noise({ at, dur: 0.06, gain: 0.34 - i * 0.05, filter: ['bandpass', 3400 - i * 500, 4] }));
+    k.tone({ at: 0.06, dur: 0.18, f: [[0, 220], [0.18, 90]], gain: 0.36 });
+  },
+  locked(k) { [0, 0.1, 0.24].forEach((at) => { k.noise({ at, dur: 0.05, gain: 0.35, filter: ['bandpass', 1300, 4] }); k.tone({ at, dur: 0.07, f: [[0, 260], [0.07, 170]], type: 'square', gain: 0.12, filter: ['lowpass', 1300] }); }); },
+  // the lock, the old lid, and a small fanfare
+  chest(k) {
+    k.noise({ dur: 0.05, gain: 0.45, filter: ['bandpass', 1800, 4] });
+    k.tone({ at: 0.06, dur: 0.4, f: [[0, 110], [0.4, 230]], type: 'sawtooth', gain: 0.16, trem: [18, 0.9], filter: ['bandpass', 800, 3] });
+    for (const [at, f, dur] of [[0.42, 659, 0.12], [0.55, 784, 0.12], [0.68, 988, 0.12], [0.82, 1319, 0.6]] as const) { k.tone({ at, dur, f, type: 'square', gain: 0.09, filter: ['lowpass', 3400] }); k.tone({ at, dur, f: f / 2, type: 'triangle', gain: 0.16 }); }
+    k.noise({ at: 0.82, dur: 0.55, gain: 0.09, release: 0.5, filter: ['highpass', 6000] });
+  },
+  // thick honey comes up out of the ground
+  sculpt(k) {
+    k.noise({ dur: 0.3, gain: 0.4, attack: 0.06, filter: ['lowpass', [[0, 300], [0.3, 2400]], 6] });
+    k.tone({ dur: 0.28, f: [[0, 95], [0.28, 420]], type: 'triangle', gain: 0.34, vib: [15, 30] });
+    k.tone({ at: 0.27, dur: 0.16, f: [[0, 620], [0.05, 880], [0.16, 660]], gain: 0.24 });
+  },
+  melt(k) {
+    k.tone({ dur: 0.5, f: [[0, 460], [0.5, 75]], type: 'triangle', gain: 0.28, vib: [9, 40] });
+    k.noise({ dur: 0.45, gain: 0.3, filter: ['lowpass', [[0, 1500], [0.45, 200]], 6] });
+    [0.24, 0.36, 0.46].forEach((at, i) => k.tone({ at, dur: 0.07, f: [[0, 300 + i * 60], [0.07, 640 + i * 90]], gain: 0.16 }));
+  },
+  // the shape gets soft: three drops, faster and faster
+  drip(k) { [[0, 520], [0.22, 590], [0.38, 680], [0.49, 780]].forEach(([at, f]) => k.tone({ at, dur: 0.09, f: [[0, f], [0.03, f * 0.72], [0.09, f * 1.9]], gain: 0.24 })); },
 };
 
 export const SFX_NAMES = Object.keys(RECIPES) as Sfx[];
@@ -305,6 +357,7 @@ const LEVEL: Partial<Record<Sfx, number>> = {
 export const SFX_LIMIT: Partial<Record<Sfx, number>> = {
   buzz: 1, siren: 1, snore: 1, quake: 1, win: 1, lose: 1, bossDown: 1, exitOpen: 1, summon: 1,
   crouch: 2, lick: 2, warn: 2, screech: 2, hurt: 2, checkpoint: 1, tap: 2, empty: 1,
+  item: 2, whistle: 1, power: 1, locked: 1, chest: 1, drip: 1, bubble: 1,
 };
 
 /** These are not started again while they still play. All other effects replace the oldest one. */
