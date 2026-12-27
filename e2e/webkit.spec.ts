@@ -21,4 +21,19 @@ test('starts and plays in the Safari engine', async ({ page }) => {
   await expect.poll(async () => (await state(page)).y, { timeout: 20_000 }).toBeGreaterThan(y + 2);
   await page.getByTestId('btn-up').dispatchEvent('pointerup', finger);
   await page.screenshot({ path: 'e2e/shots/webkit-level1.jpg', type: 'jpeg', quality: 80 });
+  // A long press opens the wheel of honey shapes, and the hats have their page.
+  const pot = (await page.getByTestId('btn-honey').boundingBox())!, thumb = { ...finger, pointerId: 6, clientX: pot.x + pot.width / 2, clientY: pot.y + pot.height / 2 };
+  await page.getByTestId('btn-honey').dispatchEvent('pointerdown', thumb);
+  await expect(page.getByTestId('shape-wall')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('btn-honey').dispatchEvent('pointermove', { ...thumb, clientX: thumb.clientX - 110 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/shots/webkit-wheel.jpg', type: 'jpeg', quality: 80 });
+  await page.getByTestId('btn-honey').dispatchEvent('pointerup', thumb);
+  await page.getByTestId('btn-pause').tap();
+  await page.getByTestId('quit').tap();
+  await page.getByTestId('levels').tap();
+  await page.getByTestId('hats').tap();
+  await expect(page.getByTestId('hat-0')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'e2e/shots/webkit-hats.jpg', type: 'jpeg', quality: 80 });
 });

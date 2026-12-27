@@ -101,7 +101,10 @@
 .act-grab.throwing { --light: #e2f6ff; --main: #8fd6ff; --deep: #3f9fe0; }
 .act-grab.throwing .face { animation: pulse 0.9s ease-in-out infinite; }
 .act-grab.throwing.pressed .thing { animation: none; transform: translate(-46%, -40%) rotate(-30deg); }
-.face.place .thing { left: 14%; top: -4%; width: 72%; height: 72%; }
+/* At a corner of the hive the button shows what the player can do there, and no paw. */
+.face.place .finger, .face.place .palm { opacity: 0; }
+.face.place .thing { left: 2%; top: 0; width: 96%; height: 96%; }
+.face.place { animation: pulse 0.9s ease-in-out infinite; }
 @keyframes open-one { to { transform: rotate(-9deg); } }
 @keyframes open-two { to { transform: scaleY(1.06); } }
 @keyframes open-three { to { transform: rotate(9deg); } }
