@@ -612,10 +612,11 @@ export class Level implements World {
       this.fx.drops(king.x, king.y);
       fit(king, 'beeking_down').setDepth(13).setY(this.arena!.floor - 40).setX(king.x - 130);
       this.host.say('king_fall');
+      // A tap skips the rest only after the landing. If not, a player who taps Up to fly misses the scene.
+      this.after(900, () => { if (!done) this.skipIntro = end; });
       this.after(2600, end);
     };
     this.after(900, land);
-    this.after(500, () => { if (!done) this.skipIntro = end; });
   }
   private bossDown(): void {
     const boss = this.boss!;
