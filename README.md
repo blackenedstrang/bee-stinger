@@ -1,6 +1,6 @@
 # Bee Stinger
 
-A 3D game for the iPad. You are the bee, and you see what the bee sees. You collect honey from giant flowers, sting bears and bear-bats, throw boxes, and beat ten bosses. After each level you fly home to the beehive. [docs/DESIGN-v2.md](docs/DESIGN-v2.md) describes version 2, and [docs/SPEC.md](docs/SPEC.md) holds the first design from the interview with the designer.
+A 3D game for the iPad. You are the bee, and you see what the bee sees. A button changes the view: the eyes of the bee, from behind, or from the side. You collect honey from giant flowers, sting bears and bear-bats, throw boxes, and beat ten bosses. After each level you fly home to the beehive. [docs/DESIGN-v2.md](docs/DESIGN-v2.md) describes version 2, and [docs/SPEC.md](docs/SPEC.md) holds the first design from the interview with the designer.
 
 The game has ten levels in ten worlds and an endless mode. It runs in the browser and works without the internet after the first visit. When there is internet, it also saves the progress online and shows a list of the best bees. Older versions stay online, for example at `/v1.0/`.
 
@@ -9,13 +9,18 @@ The game has ten levels in ten worlds and an endless mode. It runs in the browse
 | Touch | Keyboard and mouse | Action |
 |---|---|---|
 | Left thumb on the stick | W, A, S, D | Move |
-| Drag on the right side | Drag with the mouse, or arrow left and right | Look around. In the open air, the bee flies the way it looks |
-| Large button with the stinger | J or a click | Sting a near enemy, shoot a stinger at a far one |
+| Drag on the right side | Move the mouse, or arrow left and right | Look around. In the open air, the bee flies the way it looks |
+| Large button with the stinger | J or the left mouse button | Sting a near enemy, shoot a stinger at a far one |
 | Button with wings | Space | Fly up. In caves: jump, and hold to fall slowly |
-| Tap the button with honey | K | Throw sticky honey that holds a bear for 5 seconds |
-| Hold the button with honey, slide to a picture, and let go | Hold K, press 1, 2, or 3, and let go of K | Make a wall, a step, or a honey bear out of honey |
+| Tap the button with honey | K or a short click of the right mouse button | Throw sticky honey that holds a bear for 5 seconds |
+| Hold the button with honey, slide to a picture, and let go | Hold K or the right mouse button, choose with 1, 2, 3 (or move the mouse), and let go | Make a wall, a step, or a honey bear out of honey |
 | Button with the paw, only near a box | E | Pick up a box, and throw it |
 | Button with the paw, in the beehive | E | Try on hats at the mirror, or build a honey statue at the table |
+| Round button with the camera | V | Next view: the eyes of the bee, from behind, from the side |
+| | Mouse wheel | Move the camera nearer or farther. All the way in are the eyes of the bee |
+| Button with two lines | Esc | Pause |
+
+On a PC, the first click into the game catches the mouse, and Esc frees it. If the browser does not allow this, a click stings and a drag looks around. In the view from the side, right on the stick is forward on the way, left is back, and up and down move the bee away from you and toward you.
 
 ## Work on the game
 

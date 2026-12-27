@@ -3,7 +3,8 @@ import { clamp, wrap, yawTo } from './math';
 import type { Input, Vec } from './types';
 import type { World } from './world';
 
-export function createRobot(skill = 1): (w: World, dt: number) => Input {
+/** `atOnce`: the plan already points to the goal, without the time of a turn. The side view needs it, because the stick alone gives the direction there. */
+export function createRobot(skill = 1, atOnce = false): (w: World, dt: number) => Input {
   let press = 0, stuckFor = 0, lastZ = 0, sideStep = 1;
   /** How long it tried to get each item. After three seconds it gives up. */
   const tried = new Map<object, number>();
@@ -11,10 +12,10 @@ export function createRobot(skill = 1): (w: World, dt: number) => Input {
     const b = w.bee, out: Input = { x: 0, z: 0, lookX: 0, lookY: 0, up: false, sting: false, honey: false, grab: false };
     press += dt;
     const look = (p: Vec, lift = 0): number => {
-      const dx = p.x - b.x, dz = p.z - b.z, want = yawTo(dx, dz), pitch = Math.atan2(p.y + lift - b.y - 1.1, Math.hypot(dx, dz) || 0.1), max = 3.2 * skill * dt;
+      const dx = p.x - b.x, dz = p.z - b.z, want = yawTo(dx, dz), pitch = Math.atan2(p.y + lift - b.y - 1.1, Math.hypot(dx, dz) || 0.1), max = atOnce ? 7 : 3.2 * skill * dt;
       const off = wrap(want - b.yaw);
       out.lookX = clamp(off, -max, max); out.lookY = clamp(clamp(pitch, -1, 1) - b.pitch, -max, max);
-      return Math.abs(off);
+      return atOnce ? 0 : Math.abs(off);
     };
     const dist = (p: { x: number; z: number }) => Math.hypot(p.x - b.x, p.z - b.z);
     const tap = press % (0.45 / skill) < dt * 2;

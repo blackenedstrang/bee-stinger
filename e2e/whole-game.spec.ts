@@ -18,7 +18,12 @@ for (let n = 1; n <= 10; n++) test(`level ${n} from the start to the way home`, 
   });
   console.log(`level ${n}`, JSON.stringify(r), 'draw calls', most, 'triangles', triangles);
   expect(r.deaths).toBeLessThan(5);
-  if (n === 10) for (let i = 0; i < 3; i++) { await expect(page.getByTestId('story')).toBeVisible({ timeout: 10_000 }); await page.waitForTimeout(500); await page.getByTestId('story').tap(); }
+  if (n === 10) {
+    const story = page.getByTestId('story');
+    await expect(story).toBeVisible({ timeout: 10_000 });
+    // The pages also turn by themselves, so on a slow computer the story can end before the last tap.
+    for (let i = 0; i < 3 && await story.isVisible(); i++) { await page.waitForTimeout(500); await story.tap({ timeout: 2000 }).catch(() => {}); }
+  }
   await page.getByTestId('done-map').tap({ timeout: 15_000 });
   await expect(page.getByTestId('levels')).toBeVisible();
   expect(await state(page)).toBe(null);

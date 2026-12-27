@@ -1,6 +1,8 @@
 /** Progress and settings on the device. No DOM and no game imports, so tests run it in Node. */
 import { addStats, noStats, readStats, type Stats } from './stats';
 
+import { readView, type ViewName } from './views';
+
 /** Version 1 of the game keeps its own save. The old versions at /v1.0/ and /v1.1/ still use it, so it is only read. */
 export const OLD_SAVE_KEY = 'bee-stinger-save-v1';
 export const SAVE_KEY = 'bee-stinger-save-v2';
@@ -25,6 +27,8 @@ export interface Settings {
   look: LookSpeed;
   /** Look up and down is swapped. */
   swapY: boolean;
+  /** How the player sees the game. */
+  view: ViewName;
 }
 
 export interface SaveData {
@@ -45,7 +49,7 @@ export interface SaveData {
 export function freshSave(): SaveData {
   return {
     v: 2, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, hats: [], hat: 0,
-    settings: { blood: true, music: true, sound: true, captions: true, look: 1, swapY: false },
+    settings: { blood: true, music: true, sound: true, captions: true, look: 1, swapY: false, view: 'eyes' },
   };
 }
 
@@ -77,6 +81,7 @@ export function readSave(text: string | null): SaveData {
       blood: bool(s.blood, true), music: bool(s.music, true), sound: bool(s.sound, true), captions: bool(s.captions, true),
       look: LOOK_SPEEDS.find((v) => v === s.look) ?? 1,
       swapY: bool(s.swapY, false),
+      view: readView(s.view),
     },
   };
 }

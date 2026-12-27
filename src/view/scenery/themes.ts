@@ -7,6 +7,7 @@ import * as P from './plants';
 import type { Twin } from './plants';
 import { backdropMaterial, behind, farShape, globe, halo, makeSky, ridges } from './sky';
 import { liquid, makeAir, makeFlock, makeMist, makeRays, type LiquidLook } from './air';
+import { seeLiquid } from '../see';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const H = (...list: number[]): Col[] => list.map(hex);
@@ -53,7 +54,7 @@ function poolSpots(land: Land, n: number, r0: number, r1: number, u0 = 0.35, u1 
 function falls(land: Land, list: readonly { z: number; s: number; w: number; top: number; d: number; out: number }[], look: LiquidLook, clear = 1): THREE.Mesh {
   const m = new Mesher(), uv: number[] = [], N = 8, K = 9;
   for (const f of list) { const q = land.at(f.z), start = m.verts; let len = 0, px = 0, py = 0; for (let k = 0; k <= N; k++) { const t = k / N, foot = land.y(q.cx + f.s * (q.half + f.d), f.z) - 0.3, d = f.d + f.out * (1 - Math.min(1, t * 2.2)) ** 2, y = lerp(f.top, foot, t ** 1.15); if (k) len += Math.hypot(d - px, y - py); px = d; py = y; for (let j = 0; j <= K; j++) { const e = (j / K) * 2 - 1, w = f.w * (1 + 0.16 * Math.sin(k * 1.7 + j)) * (0.8 + 0.35 * t), dome = 0.55 * Math.sqrt(1 - e * e * 0.98); uv.push(e * w * 1.5, len * 0.8 + f.z); m.vertex(q.cx + f.s * (q.half + d - dome), y, f.z + e * w, -f.s * 0.9, 0.2, e * 0.4, W); if (k && j) { const o = start + (k - 1) * (K + 1) + j - 1; m.tri(o, o + 1, o + K + 1); m.tri(o + 1, o + K + 2, o + K + 1); } } } }
-  const g = m.build(); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return new THREE.Mesh(g, liquid(look, land.clock, land.noise, -3.2, clear));
+  const g = m.build(); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return new THREE.Mesh(g, seeLiquid(liquid(look, land.clock, land.noise, -3.2, clear)));
 }
 /** The sign of the bears on the floor of the arena: a ring with a paw. */
 function emblem(mid: THREE.Vector3, r: number, color: number, light: boolean, power: number): THREE.Mesh {

@@ -5,6 +5,7 @@ import { hatPic, withHat } from './worn';
 import { nodeState } from './logic';
 import { bestButton, hello, modeSwitch, nameButton, onlineBlock } from './online';
 import type { Online } from '../online/sync';
+import { pcKeys, viewRow } from './views';
 
 /** The worlds of the levels, in order, with the colors of their cards. */
 const WORLDS: [name: string, from: string, to: string][] = [
@@ -128,6 +129,7 @@ export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
 export interface SettingsActions {
   toggle(k: 'blood' | 'music' | 'sound' | 'captions' | 'swapY', on: boolean): void;
   look(v: LookSpeed): void;
+  view(v: Settings['view']): void;
   openAll(): void;
   reset(): void;
   back(): void;
@@ -138,7 +140,7 @@ export interface SettingsActions {
 const SPEED_NAMES: Record<LookSpeed, [string, string]> = { 0.6: ['slow', 'Slow'], 1: ['normal', 'Normal'], 1.5: ['fast', 'Fast'] };
 
 export function settingsPage(save: SaveData, online: Online, on: SettingsActions): HTMLElement {
-  const rows: [Exclude<keyof Settings, 'look'>, string, string][] = [
+  const rows: [Exclude<keyof Settings, 'look' | 'view'>, string, string][] = [
     ['blood', 'Blood', 'Small red drops in fights'],
     ['music', 'Music', 'A tune for each place'],
     ['sound', 'Sound and voices', 'Effects and talking bees'],
@@ -196,7 +198,7 @@ export function settingsPage(save: SaveData, online: Online, on: SettingsActions
   return h('section', 'page settings-page',
     h('div', 'panel',
       h('header', '', h('h2', '', 'Settings'), nameButton(online, on.rename), button('big small honeyed', 'back', () => on.back(), 'Done')),
-      h('div', 'switches', ...switches, look),
+      h('div', 'switches', ...switches, look, viewRow(save.settings.view, on.view)),
       onlineBlock(online, on),
       tools,
     ),
@@ -204,7 +206,7 @@ export function settingsPage(save: SaveData, online: Online, on: SettingsActions
 }
 
 /** In the hive there is nothing to start again and nowhere to fly home to, so `restart` and `quit` are null. */
-export function pausePage(hat: number, on: { resume(): void; restart: (() => void) | null; quit: (() => void) | null }): HTMLElement {
+export function pausePage(hat: number, on: { resume(): void; restart: (() => void) | null; quit: (() => void) | null; keys?: boolean }): HTMLElement {
   return h('section', 'page pause-page',
     h('div', 'panel',
       withHat(flyingBee('bee_idle', 'pause-bee'), hat),
@@ -212,6 +214,7 @@ export function pausePage(hat: number, on: { resume(): void; restart: (() => voi
       button('big play', 'resume', on.resume, h('i', 'triangle'), 'Go on'),
       on.restart ? button('big small honeyed', 'restart', on.restart, 'Start again') : null,
       on.quit ? button('big small', 'quit', on.quit, 'Fly home') : null,
+      on.keys ? pcKeys() : null,
     ),
   );
 }

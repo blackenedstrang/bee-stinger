@@ -2,15 +2,18 @@
 import './style.css';
 import { audio } from '../audio';
 import type { DifficultyMode, SaveStore } from '../core/save';
+import { nextView, type ViewName } from '../core/views';
 import type { Online } from '../online/sync';
 import type { Gear, Helper, Input, Theme } from '../sim/types';
 import { createPad, type GrabState } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
+import { createMouse } from './mouse';
 import { boardPage, codePage, hello, namePage, type CodePage } from './online';
 import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
 import { createPowers } from './powers';
 import { runStory, type StoryRun } from './story';
+import { isTablet } from './tablet';
 
 export type { GrabState } from './controls';
 
@@ -40,6 +43,10 @@ export interface UiActions {
   goHome(): void;
   /** The player wants to try on hats. main.ts answers with showCorner. */
   hats(): void;
+  /** The player wants another view. */
+  view(v: ViewName): void;
+  /** The wheel of a mouse moved the camera. Returns the view that this leads to. */
+  wheel(points: number): ViewName;
 }
 export interface Ui {
   /** Call once for each step of the game. */
@@ -51,6 +58,7 @@ export interface Ui {
   showPause(): void;
   hud(s: HudState): void;
   setAim(on: boolean): void;
+  setMark(at: { x: number; y: number } | null): void;
   setBlind(v: number): void;
   setFast(v: number): void;
   hurt(): void;
@@ -105,7 +113,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   const pad = createPad();
   const applyLook = () => pad.setLook(store.data.settings.look, store.data.settings.swapY);
   applyLook();
-  const hud = createHud({ pause: () => pauseGame(), levels: () => showLevels() });
+  const hud = createHud({ pause: () => pauseGame(), levels: () => showLevels(), view: () => setView(nextView(store.data.settings.view)) });
   const powers = createPowers();
   hud.fx.prepend(powers.fx);
   hud.el.querySelector('.corner-left')!.append(powers.el);
@@ -119,6 +127,21 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   bannerBox.hidden = true;
   const over = h('div', 'over');
   root.append(play, pages, bannerBox, captionBox, over, rotatePage());
+
+  /** The button, the key V, the wheel, and the settings all end here, so the save always holds the view. */
+  function setView(v: ViewName, tell = true): void {
+    if (store.data.settings.view !== v) { store.data.settings.view = v; store.write(); }
+    pad.setFlat(v === 'side');
+    actions.view(v);
+    if (tell) hud.tellView(v);
+  }
+  pad.setFlat(store.data.settings.view === 'side');
+  let lostAt = -1e9, typed = false;
+  const mouse = createMouse({
+    play, pad, playing: () => playing(screen) && !story,
+    lost: () => { lostAt = performance.now(); pauseGame(); },
+    wheel: (points) => { const v = actions.wheel(points); if (v !== store.data.settings.view) setView(v); },
+  });
 
   let captionTimer = 0;
   let bannerTimer = 0;
@@ -134,7 +157,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     if (next !== screen || !playing(next)) pad.release();
     story?.cancel();
     story = null;
-    if (!playing(next)) hideTexts();
+    if (!playing(next)) { hideTexts(); mouse.free(); }
     screen = next;
     play.hidden = !(playing(next) || next === 'pause');
     play.classList.toggle('frozen', next === 'pause');
@@ -217,6 +240,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
         store.write();
         applyLook();
       },
+      view: (v) => setView(v, false),
       openAll() { store.data.openAll = true; store.write(); },
       reset() { store.reset(); },
       back: showLevels,
@@ -261,6 +285,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       resume: resumeGame,
       restart: paused === 'game' ? () => { showGame(); actions.restartLevel(); } : null,
       quit: paused === 'game' ? () => actions.goHome() : null,
+      keys: (mouse.used || typed) && !isTablet(navigator),
     }));
   }
 
@@ -274,6 +299,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     if (paused === 'hive') showHive({ pots });
     else showGame();
     actions.resume();
+    mouse.again();
   }
 
   const storyHeld = () => upright.matches || document.hidden;
@@ -305,12 +331,14 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     }
     if (screen === 'code') { codeKeys?.key(e); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') {
-      if (e.repeat) return;
+      // Some browsers also send the Esc key that has just freed the mouse.
+      if (e.repeat || performance.now() - lostAt < 400) return;
       if (playing(screen)) pauseGame();
       else if (screen === 'pause') resumeGame();
       return;
     }
-    if (pad.key(e, true, playing(screen))) e.preventDefault();
+    if (e.code === 'KeyV' && playing(screen) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { typed = true; setView(nextView(store.data.settings.view)); return; }
+    if (pad.key(e, true, playing(screen))) { typed = true; e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => { if (!isField(e)) pad.key(e, false, playing(screen)); });
 
@@ -333,6 +361,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       pad.setHoney(s.honeyOn, s.honeyReady, s.honey);
     },
     setAim: (on) => hud.setAim(on),
+    setMark: (at) => hud.setMark(at),
     setBlind: (v) => hud.setBlind(v),
     setFast: (v) => hud.setFast(v),
     hurt: () => hud.hurt(),
@@ -362,6 +391,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     async story(list) {
       if (!list.length) return;
       pad.release();
+      mouse.free();
       hideTexts();
       story?.cancel();
       const run = runStory(over, list, storyHeld);

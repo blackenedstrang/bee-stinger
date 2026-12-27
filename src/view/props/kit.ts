@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Theme } from '../../sim/types';
 import { marksTexture, stepsTexture } from '../models/material';
+import { seeShader, seeThrough } from '../see';
 import { Skin, cut, type Raw, type V3 } from '../models/skin';
 
 export { Skin } from '../models/skin';
@@ -64,9 +65,10 @@ function material(u: Record<string, { value: unknown }>): THREE.MeshToonMaterial
         if (vFx.y > 3.5) totalEmissiveRadiance += vec3(1.0, 0.2, 0.02) * 2.0 * mark.g;
         totalEmissiveRadiance += vec3(0.9) * max(0.0, vFx.w) * (1.0 - 0.7 * uGrey) * smoothstep(0.95, 0.975, dot(normal, vec3(-0.34, 0.62, 0.707)));`)
       .replace('#include <opaque_fragment>', 'if (vFx.w < -0.5) outgoingLight = mix(diffuseColor.rgb * vec3(0.13, 0.1, 0.12), vec3(1.0, 0.72, 0.1), uHot);\n#include <opaque_fragment>');
+    seeShader(s);
   };
   m.customProgramCacheKey = () => 'bee-prop';
-  return m;
+  return seeThrough(m);
 }
 
 const R = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), A = new THREE.Vector3(), S = new THREE.Vector3();

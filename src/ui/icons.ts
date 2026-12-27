@@ -10,6 +10,9 @@ export const ICONS: Record<string, string> = {
   // Two little hands around a box.
   ui_grab: svg(`${box(17, 17, 1)}<path d="M14 20 C4 22 2 36 8 44 C11 50 17 52 22 50 L20 42 C15 42 14 38 15 34 L20 32 Z" fill="#ffd34d" ${O}/>` +
     `<path d="M50 20 C60 22 62 36 56 44 C53 50 47 52 42 50 L44 42 C49 42 50 38 49 34 L44 32 Z" fill="#ffd34d" ${O}/>`),
+  // A camera with a bee on its lens.
+  ui_view: svg(`<path d="M8 20 H20 L24 12 H40 L44 20 H56 V52 H8 Z" fill="#fff6da" ${O}/><circle cx="32" cy="35" r="13" fill="#ffc52e" ${O}/>` +
+    `<path d="M27 24 V46 M36 23 V47" fill="none" stroke="#3b2314" stroke-width="5"/><circle cx="50" cy="26" r="2.5" fill="#ff5a45"/>`),
   // The box flies away.
   ui_throw: svg(`${box(29, 7, 0.95)}<path d="M6 58 C10 40 18 30 28 26 M14 60 C18 48 24 42 33 39 M4 44 C6 34 10 28 16 22" fill="none" ${O}/>`),
   ui_switch: svg(`<path d="M32 40 L45 14" fill="none" stroke="#3b2314" stroke-width="10" stroke-linecap="round"/><path d="M32 40 L45 14" fill="none" stroke="#d9d4e8" stroke-width="4" stroke-linecap="round"/>` +

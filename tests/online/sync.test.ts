@@ -230,6 +230,18 @@ describe('two devices', () => {
     expect(b.online.name).toBe('Queen Bee');
     expect(s.rows('SELECT count(*) AS n FROM players')).toEqual([{ n: 1 }]);
   });
+  it('each keep their own view', async () => {
+    const { a, b } = await pair();
+    a.store.data.settings.view = 'side'; b.store.data.settings.view = 'behind';
+    a.store.write(); b.store.write();
+    await later();
+    b.store.finishLevel(6, 10);
+    await b.online.sync();
+    await a.online.sync();
+    expect(a.store.data).toMatchObject({ finished: 6, settings: { view: 'side' } });
+    expect(b.store.data.settings.view).toBe('behind');
+    expect(s.rows('SELECT save FROM players')[0]!.save).not.toContain('view');
+  });
   it('a setting that changes after joining goes out', async () => {
     const { a, b } = await pair();
     await later();
