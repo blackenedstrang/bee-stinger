@@ -46,6 +46,8 @@ export class Boss extends Actor {
   get flying(): boolean { return this.kind === 'bat'; }
   get stuck(): boolean { return this.world.now < this.stuckUntil; }
   get safe(): boolean { return this.world.now < this.safeUntil; }
+  /** Milliseconds until the state changes. */
+  get left(): number { return this.until - this.world.now; }
 
   begin(): void {
     this.state = 'idle';
