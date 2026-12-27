@@ -36,6 +36,13 @@ export interface Pad {
   setFly(canFly: boolean): void;
   /** The look settings: speed 0.6, 1 or 1.5, and swapped up and down. */
   setLook(speed: number, swapY: boolean): void;
+  /** In the side view the arrow keys left and right move the bee, because the view does not turn there. */
+  setFlat(on: boolean): void;
+  /** The mouse: a turn in points, a held button, and a click that works like a finger. See mouse.ts. */
+  turnBy(dx: number, dy: number): void;
+  press(key: ActionKey, down: boolean): void;
+  land(e: PointerEvent): void;
+  lift(id: number): void;
 }
 
 interface Finger {
@@ -77,12 +84,15 @@ export function createPad(): Pad {
   const turn = { x: 0, y: 0 };
   let speed = 1;
   let swapY = false;
+  let flat = false;
+  /** Buttons that the caught mouse holds. */
+  const mouse = new Set<ActionKey>();
   const keys = new Set<string>();
   /** Presses since the last read, so that a very short tap is not lost. */
   const tapped = new Set<KeyName>();
 
   const keyDown = (name: KeyName) => [...keys].some((code) => KEYS[code] === name);
-  const held = (key: ActionKey) => keyDown(key) || [...fingers.values()].some((f) => f.key === key || (key === 'sting' && f.mouse));
+  const held = (key: ActionKey) => keyDown(key) || mouse.has(key) || [...fingers.values()].some((f) => f.key === key || (key === 'sting' && f.mouse));
 
   function paint(): void {
     for (const b of buttons) b.el.classList.toggle('pressed', held(b.key));
@@ -164,17 +174,18 @@ export function createPad(): Pad {
     turn.y += t.y;
   }
 
-  function lift(e: PointerEvent): void {
-    if (!fingers.delete(e.pointerId)) return;
-    if (looker === e.pointerId) looker = null;
+  function lift(id: number): void {
+    if (!fingers.delete(id)) return;
+    if (looker === id) looker = null;
     paint();
   }
+  const lifted = (e: PointerEvent) => lift(e.pointerId);
 
   view.addEventListener('pointerdown', (e) => land(view, e, null));
   for (const b of buttons) b.el.addEventListener('pointerdown', (e) => land(b.el, e, b.key));
   for (const target of [view, ...buttons.map((b) => b.el)] as HTMLElement[]) {
     target.addEventListener('pointermove', drag);
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) target.addEventListener(type, lift);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) target.addEventListener(type, lifted);
   }
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) zone.addEventListener(type, endStick);
 
@@ -200,10 +211,10 @@ export function createPad(): Pad {
     read() {
       const way = (plus: KeyName, minus: KeyName) => (keyDown(plus) ? 1 : 0) - (keyDown(minus) ? 1 : 0);
       const input: Input = {
-        x: axis((stick?.x ?? 0) + way('right', 'left')),
+        x: axis((stick?.x ?? 0) + way('right', 'left') + (flat ? way('turnRight', 'turnLeft') : 0)),
         // The screen counts y down, the game counts z forward.
         z: axis(way('forward', 'back') - (stick?.y ?? 0)),
-        lookX: turn.x + way('turnLeft', 'turnRight') * KEY_TURN * speed,
+        lookX: turn.x + (flat ? 0 : way('turnLeft', 'turnRight') * KEY_TURN * speed),
         lookY: turn.y,
         up: pressed('up'), sting: pressed('sting'), honey: pressed('honey'), grab: pressed('grab'),
       };
@@ -227,6 +238,7 @@ export function createPad(): Pad {
       looker = null;
       fingers.clear();
       keys.clear();
+      mouse.clear();
       tapped.clear();
       turn.x = turn.y = 0;
       drawStick();
@@ -248,5 +260,17 @@ export function createPad(): Pad {
       speed = s;
       swapY = swap;
     },
+    setFlat(on) { flat = on; },
+    turnBy(dx, dy) {
+      const t = lookTurn(dx, dy, speed, swapY);
+      turn.x += t.x;
+      turn.y += t.y;
+    },
+    press(key, down) {
+      if (down) { mouse.add(key); tapped.add(key); } else mouse.delete(key);
+      paint();
+    },
+    land: (e) => land(view, e, null),
+    lift,
   };
 }

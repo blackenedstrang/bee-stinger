@@ -42,8 +42,11 @@ async function main(): Promise<void> {
     resume: () => hold(false),
     restartLevel: () => { keepScore(); audio.resume(); if (run?.kind === 'story') begin(LEVELS[run.n - 1]!); else startEndless(); },
     goHome: () => { keepScore(); audio.resume(); goHome(); },
+    view: (v) => stage.show(v),
+    wheel: (points) => stage.wheel(points),
   });
   const stage = new Stage(document.getElementById('game')!);
+  stage.show(store.data.settings.view);
 
   async function start(): Promise<void> {
     audio.unlock();
@@ -75,6 +78,7 @@ async function main(): Promise<void> {
     hive = null;
     world = new World(def, store.data.mode, store.data.honey, hearts);
     stage.effects.blood = store.data.settings.blood;
+    stage.crowned = store.data.finished >= LEVELS.length;
     stage.showWorld(world);
     ui.releaseControls();
     ui.showGame();
@@ -117,7 +121,7 @@ async function main(): Promise<void> {
   let phase = '';
   function show(w: World): void {
     const b = w.bee, target = w.aim();
-    ui.setAim(!!target); stage.armed = !!target; ui.setBlind(Math.min(1, b.blind)); ui.setFast(b.fast / T.bee.fastTime);
+    ui.setAim(!!target); stage.target = target; ui.setBlind(Math.min(1, b.blind)); ui.setFast(b.fast / T.bee.fastTime);
     ui.setGrab(b.held ? 'throw' : w.nearBox() ? 'take' : 'none');
     ui.hud({ hearts: b.hearts, honey: Math.round(b.honey), honeyOn: true, honeyReady: b.honey >= T.honey.cost, goal: w.goal(), boss: w.boss && w.phase === 'fight' ? { name: w.def.bossName, now: w.boss.lives, max: w.boss.max } : null, canFly: w.fly, score: run?.kind === 'endless' ? run.score + w.score : null });
     if (w.phase !== phase) { phase = w.phase; if (phase === 'fight') audio.music(w.def.boss === 'king' ? 'king' : 'boss'); else if (phase === 'way') audio.music(MUSIC(w.theme)); }
@@ -131,17 +135,18 @@ async function main(): Promise<void> {
     if (paused || (world && loading)) return;
     if (world) {
       // Long pictures are cut into short steps, so that nothing flies through a door.
-      const w = world, total = dt * speed, steps = Math.max(1, Math.ceil(total / 0.02)), input = ui.read();
+      const w = world, total = dt * speed, steps = Math.max(1, Math.ceil(total / 0.02)), input = stage.steer(ui.read(), dt);
       for (let i = 0; i < steps && world === w; i++) {
         w.step(total / steps, robot ? robot(w, total / steps) : i === 0 ? input : { ...input, lookX: 0, lookY: 0 });
       }
       news(w);
       if (world === w) show(w);
     } else if (hive) {
-      const n = hive.step(dt, ui.read());
+      const n = hive.step(dt, stage.steer(ui.read(), dt));
       if (n !== null) { audio.sfx('door'); if (n === 0) startEndless(); else void playLevel(n); }
     }
     stage.frame(dt);
+    if (world) ui.setMark(stage.mark(dt));
   };
 
   audio.setMusic(store.data.settings.music);
@@ -172,7 +177,7 @@ async function main(): Promise<void> {
         start: (n: number) => { audio.unlock(); run = { kind: 'story', n }; begin(LEVELS[n - 1]!); },
         endless: (seed: number, lap: number) => { run = { kind: 'endless', seed, lap, score: 0 }; begin(endlessLevel(seed, lap)); },
         robot: (on: boolean, times = 1) => { robot = on ? createRobot() : null; speed = times; },
-        plan: (dt: number) => { thumbs ??= createRobot(); return world ? thumbs(world, dt) : null; },
+        plan: (dt: number) => { thumbs ??= createRobot(1, stage.view === 'side'); return world ? thumbs(world, dt) : null; },
         home: () => goHome(),
         state: () => world && { n: world.n, phase: world.phase, zone: world.zone, time: world.time, deaths: world.deaths, x: world.bee.x, y: world.bee.y, z: world.bee.z, yaw: world.bee.yaw, pitch: world.bee.pitch, hearts: world.bee.hearts, honey: world.bee.honey, lives: world.boss?.lives ?? null, paused },
       },

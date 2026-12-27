@@ -24,11 +24,11 @@ export const makeScenery: MakeScenery = (world) => {
   root.updateMatrixWorld(true); root.traverse((o) => { if (!spin.includes(o) && o !== lamp) o.matrixAutoUpdate = false; });
   return {
     root, fog: { color: new THREE.Color(look.fog[0]), near: look.fog[1], far: look.fog[2] },
-    update(time, eye) {
+    update(time, eye, less) {
       clock.uTime.value = time; clock.uEye.value.copy(eye);
       if (lamp) lamp.position.set(eye.x, eye.y + 1.2, eye.z);
       for (let k = 0; k < spin.length; k++) spin[k]!.rotation.z = time * (spin[k]!.userData.spin as number);
-      land.cull(eye);
+      land.cull(eye, less);
     },
     dispose() { freeAll(root); land.noise.dispose(); root.removeFromParent(); },
   };

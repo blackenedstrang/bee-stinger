@@ -25,7 +25,8 @@ export type MakeBody = () => Body;
 export interface Scenery {
   root: Object3D;
   fog: { color: Color; near: number; far: number };
-  update(time: number, eye: Vector3): void;
+  /** `less`: this many meters less of the fine plants. The camera behind the bee already shows more of them on the near side. */
+  update(time: number, eye: Vector3, less?: number): void;
   dispose(): void;
 }
 export type MakeScenery = (world: WorldView) => Scenery;
