@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { localApi } from './tools/local-api';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 const old = JSON.parse(readFileSync('versions/list.json', 'utf8')) as { version: string; date: string; title: string }[];
@@ -40,9 +41,16 @@ function offline(): Plugin {
   };
 }
 
+/** `npm run dev` and `npm run preview` answer /api/ like the Worker on Cloudflare, with a database in the memory. */
+const online: Plugin = {
+  name: 'online',
+  configureServer: (server) => { server.middlewares.use(localApi()); },
+  configurePreviewServer: (server) => { server.middlewares.use(localApi()); },
+};
+
 export default defineConfig({
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 2500, assetsInlineLimit: 0 },
   define: { __VERSION__: JSON.stringify(short), __OLD_VERSIONS__: JSON.stringify(old) },
-  plugins: [offline(), { name: 'version', transformIndexHtml: (html) => html.replace('%VERSION%', `v${short}`) }],
+  plugins: [offline(), online, { name: 'version', transformIndexHtml: (html) => html.replace('%VERSION%', `v${short}`) }],
 });
