@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Bee Stinger",
+  "short_name": "Bee Stinger",
+  "description": "A brave little bee, a lot of honey, and very big bears.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#2a1a3e",
+  "theme_color": "#2a1a3e",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
