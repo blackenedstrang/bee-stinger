@@ -58,6 +58,17 @@ describe('the pad in the side view', () => {
 });
 
 describe('the pad in the beehive', () => {
+  it('opens each door when the stick points to it', () => {
+    for (let n = 1; n <= 10; n++) {
+      const h = new Hive(10, () => true, true), d = h.doors.find((k) => k.n === n)!, cam = 0.4;
+      let got: number | null = null;
+      for (let t = 0; t < 8 && got === null; t += DT) {
+        const dx = d.x - h.bee.x, dz = d.z - h.bee.z, far = Math.hypot(dx, dz);
+        got = h.step(DT, hiveSteer(pad({ x: (Math.cos(cam) * dx - Math.sin(cam) * dz) / far, z: (-Math.sin(cam) * dx - Math.cos(cam) * dz) / far }), h.bee, cam, DT));
+      }
+      expect(got).toBe(n);
+    }
+  });
   it('moves the bee to where the stick points on the screen', () => {
     for (const cam of [0, 1, -2]) {
       const h = new Hive(0, () => false, false);
