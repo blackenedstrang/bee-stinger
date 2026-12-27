@@ -36,14 +36,8 @@ export function aimSeeThrough(which: 0 | 1, at: THREE.Vector3, camera: THREE.Cam
 }
 const V = new THREE.Vector3();
 
-export function seeShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }, plants = false): void {
-  s.uniforms.uSee = uSee; s.uniforms.uClose = plants ? uClose : uCloseFew;
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\n#ifdef SEE\nvarying vec3 vSee;\n#endif')
-    .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef SEE\nvSee = mvPosition.xyz;\n#endif');
-  s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\n#ifdef SEE\nvarying vec3 vSee;\nuniform vec4 uSee[ 2 ];\nuniform float uClose;\n#endif')
-    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+const HEAD = '#ifdef SEE\nvarying vec3 vSee;\nuniform vec4 uSee[ 2 ];\nuniform float uClose;\n#endif\n';
+const HOLE = `
       #ifdef SEE
       {
         float hole = 0.0;
@@ -57,5 +51,23 @@ export function seeShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
         float dots = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
         if ( max( hole, close ) > dots * 0.98 + 0.01 ) discard;
       }
-      #endif`);
+      #endif
+`;
+
+export function seeShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }, plants = false): void {
+  s.uniforms.uSee = uSee; s.uniforms.uClose = plants ? uClose : uCloseFew;
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\n#ifdef SEE\nvarying vec3 vSee;\n#endif')
+    .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef SEE\nvSee = mvPosition.xyz;\n#endif');
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', `#include <common>\n${HEAD}`)
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${HOLE}`);
+}
+
+/** The same for a sheet of water, lava, or honey, which has a shader of its own (see `liquid` in scenery/air.ts). */
+export function seeLiquid(m: THREE.ShaderMaterial): THREE.ShaderMaterial {
+  m.uniforms.uSee = uSee; m.uniforms.uClose = uClose;
+  m.vertexShader = `#ifdef SEE\nvarying vec3 vSee;\n#endif\n${m.vertexShader.replace('vFog = -mv.z;', 'vFog = -mv.z;\n#ifdef SEE\nvSee = mv.xyz;\n#endif\n')}`;
+  m.fragmentShader = HEAD + m.fragmentShader.replace('void main() {', `void main() {${HOLE}`);
+  return seeThrough(m);
 }
