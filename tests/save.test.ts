@@ -1,10 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { OLD_SAVE_KEY, SAVE_KEY, SaveStore, freshSave, isEndlessOpen, isLevelOpen, readSave } from '../src/core/save';
+import { OLD_SAVE_KEY, SAVE_KEY, SaveStore, STATS_KEY, freshSave, isEndlessOpen, isLevelOpen, readSave } from '../src/core/save';
+import { noStats } from '../src/core/stats';
 
 const memory = (start: Record<string, string> = {}) => {
   const m = { ...start };
   return { getItem: (k: string) => m[k] ?? null, setItem: (k: string, v: string) => { m[k] = v; }, m };
 };
+
+describe('counts', () => {
+  it('add up, keep the best records, and stay after a restart', () => {
+    const s = memory({ [SAVE_KEY]: '{"v":2,"finished":7}' }), st = new SaveStore(s);
+    expect([st.stats, st.statsLost]).toEqual([noStats(), true]);
+    st.count({ won: 1, bears: 5, seconds: 60.7, normal: 90, round: 3 });
+    st.count({ bears: 2, normal: 40, hard: 7, round: 1 });
+    const again = new SaveStore(s);
+    expect(again.stats).toEqual({ won: 1, bosses: 0, bears: 7, seconds: 60, normal: 90, hard: 7, round: 3 });
+    expect([again.data.finished, again.statsLost]).toEqual([7, false]);
+  });
+  it('of two open tabs come together', () => {
+    const s = memory(), a = new SaveStore(s), b = new SaveStore(s);
+    a.count({ bears: 3 }); b.count({ bears: 4 }); a.count({ bears: 1 });
+    expect([a.stats.bears, b.stats.bears]).toEqual([8, 8]);
+  });
+  it('survive broken text and a blocked storage, and a reset clears them', () => {
+    for (const t of ['{', '5', '[]', '{"won":-3,"bears":"x","seconds":null}']) expect(new SaveStore(memory({ [STATS_KEY]: t })).stats).toEqual(noStats());
+    const st = new SaveStore({ getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } });
+    st.count({ won: 2 }); st.count({ won: 1 });
+    expect(st.stats.won).toBe(3);
+    st.reset();
+    expect(st.stats).toEqual(noStats());
+  });
+});
 
 describe('save', () => {
   it('survives broken text and strange values', () => {

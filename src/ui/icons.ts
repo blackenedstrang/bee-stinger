@@ -17,6 +17,8 @@ export const ICONS: Record<string, string> = {
   ui_pot: svg(`<path d="M16 16 H48 L46 22 C56 28 58 44 50 54 C44 60 20 60 14 54 C6 44 8 28 18 22 Z" fill="#c96f3b" ${O}/>` +
     `<path d="M14 14 C20 6 44 6 50 14 C52 20 46 18 44 22 C42 28 37 26 37 20 C31 24 28 18 24 20 C22 26 18 24 18 19 C14 21 12 17 14 14Z" fill="#ffc52e" ${O}/>` +
     `<ellipse cx="32" cy="40" rx="11" ry="9" fill="#ffe27a" ${O}/>`),
+  ui_dice: svg(`<g transform="rotate(-10 32 32)"><rect x="9" y="9" width="46" height="46" rx="11" fill="#fff" ${O}/>` +
+    `${[[21, 21], [43, 21], [32, 32], [21, 43], [43, 43]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#e4472f"/>`).join('')}</g>`),
   ui_hive: svg(`<path d="M10 54 C8 28 20 8 32 8 C44 8 56 28 54 54 Z" fill="#f7b824" ${O}/><path d="M13 36 Q32 44 51 36 M17 23 Q32 30 47 23" fill="none" stroke="#c47a0e" stroke-width="4" stroke-linecap="round"/>` +
     `<ellipse cx="32" cy="48" rx="8" ry="7" fill="#5a3410" ${O}/>`),
 };

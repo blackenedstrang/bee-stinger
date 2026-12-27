@@ -1,6 +1,8 @@
 import { audio, type Sfx, type Track } from './audio';
 import { LINES } from './audio/lines';
-import { isEndlessOpen, isLevelOpen, SaveStore } from './core/save';
+import { isEndlessOpen, isLevelOpen, SaveStore, type DifficultyMode } from './core/save';
+import type { Stats } from './core/stats';
+import { Online } from './online/sync';
 import { Hive } from './sim/hive';
 import { endlessLevel, LEVELS, type LevelDef } from './sim/levels';
 import { createRobot } from './sim/robot';
@@ -24,7 +26,7 @@ const nextPicture = () => new Promise<void>((r) => { requestAnimationFrame(() =>
 async function main(): Promise<void> {
   const store = new SaveStore(openStorage()), test = new URLSearchParams(location.search).has('test');
   let world: World | null = null, hive: Hive | null = null, paused = true, loading = false, speed = 1;
-  let run: { kind: 'story'; n: number } | { kind: 'endless'; seed: number; lap: number; score: number } | null = null;
+  let run: { kind: 'story'; n: number } | { kind: 'endless'; seed: number; lap: number; score: number; mode: DifficultyMode } | null = null;
   let robot: ReturnType<typeof createRobot> | null = null;
   let thumbs: ReturnType<typeof createRobot> | null = null;
   let hello = 0;
@@ -33,18 +35,52 @@ async function main(): Promise<void> {
   uiRoot.style.visibility = 'hidden';
   const say = (line: string) => { const text = LINES[line] ?? ''; if (text) ui.caption(text, Math.max(audio.voice(line) + 500, readMs(text))); };
   const hold = (v: boolean) => { paused = v; if (v) { ui.releaseControls(); audio.pause(); } else audio.resume(); };
-  const keepScore = () => { if (run?.kind === 'endless' && world) store.endlessScore(run.score + world.score); };
-  const ui = createUi(uiRoot, store, {
+  const record = (mode: DifficultyMode, score: number, round: number) => {
+    online.score(mode, score, round);
+    store.count({ [mode]: score, round });
+    return store.endlessScore(score);
+  };
+  // What happened since the last write. The time and the bears go into the storage every few seconds, not in each picture.
+  const tally = { bosses: 0, bears: 0, seconds: 0 };
+  const keepCounts = (more: Partial<Stats> = {}) => {
+    const seconds = Math.floor(tally.seconds);
+    if (seconds || tally.bears || tally.bosses || more.won) store.count({ ...tally, ...more, seconds });
+    tally.bosses = tally.bears = 0;
+    tally.seconds -= seconds;
+  };
+  const keepScore = () => { if (run?.kind === 'endless' && world) record(run.mode, run.score + world.score, run.lap + 1); };
+  // The storage of the device is the first place for the progress. Nothing here waits for the server.
+  const online = new Online(store, openStorage(), {
+    version: __VERSION__,
+    network: () => navigator.onLine !== false,
+    leaving: () => document.hidden,
+    changed: () => {
+      if (hive && !world && doorsOf() !== doors) showDoors();
+      ui.refresh(store.data.finished);
+    },
+  });
+  const ui = createUi(uiRoot, store, online, {
     play: () => void start(),
     playLevel: (n) => void playLevel(n),
     playEndless: () => startEndless(),
-    pause: () => { hold(true); ui.showPause(); },
+    pause: () => { keepCounts(); hold(true); ui.showPause(); },
     resume: () => hold(false),
-    restartLevel: () => { keepScore(); audio.resume(); if (run?.kind === 'story') begin(LEVELS[run.n - 1]!); else startEndless(); },
-    goHome: () => { keepScore(); audio.resume(); goHome(); },
+    restartLevel: () => { keepScore(); keepCounts(); audio.resume(); if (run?.kind === 'story') begin(LEVELS[run.n - 1]!); else startEndless(); },
+    goHome: () => { keepScore(); keepCounts(); online.flush(); audio.resume(); goHome(); },
   });
   const stage = new Stage(document.getElementById('game')!);
 
+  /** What the doors of the hive show. */
+  const doorsOf = () => `${store.data.finished} ${store.data.openAll}`;
+  let doors = '';
+  function showDoors(): void {
+    const next = new Hive(store.data.finished, (n) => isLevelOpen(store.data, n), isEndlessOpen(store.data));
+    // Another device opened a door while the bee flies here. The bee stays where it is.
+    if (hive) next.bee = hive.bee;
+    doors = doorsOf();
+    hive = next;
+    stage.showHive(next);
+  }
   async function start(): Promise<void> {
     audio.unlock();
     if (store.data.finished === 0) { audio.music('title'); await ui.story(STORY.intro!); }
@@ -53,8 +89,8 @@ async function main(): Promise<void> {
   function goHome(line?: string): void {
     audio.stopVoice();
     world = null; run = null;
-    hive = new Hive(store.data.finished, (n) => isLevelOpen(store.data, n), isEndlessOpen(store.data));
-    stage.showHive(hive);
+    hive = null;
+    showDoors();
     ui.releaseControls();
     ui.showHive({ pots: store.data.finished });
     audio.music('hive');
@@ -69,11 +105,12 @@ async function main(): Promise<void> {
     run = { kind: 'story', n };
     begin(LEVELS[n - 1]!);
   }
-  function startEndless(): void { run = { kind: 'endless', seed: Date.now() % 100000, lap: 0, score: 0 }; begin(endlessLevel(run.seed, 0)); }
+  function startEndless(): void { run = { kind: 'endless', seed: Date.now() % 100000, lap: 0, score: 0, mode: store.data.mode }; begin(endlessLevel(run.seed, 0)); }
   function begin(def: LevelDef, hearts?: number): void {
     audio.stopVoice();
     hive = null;
-    world = new World(def, store.data.mode, store.data.honey, hearts);
+    // An endless run keeps its difficulty, also if another device changes the setting.
+    world = new World(def, run?.kind === 'endless' ? run.mode : store.data.mode, store.data.honey, hearts);
     stage.effects.blood = store.data.settings.blood;
     stage.showWorld(world);
     ui.releaseControls();
@@ -89,16 +126,19 @@ async function main(): Promise<void> {
   async function won(w: World): Promise<void> {
     paused = true;
     ui.releaseControls();
+    keepCounts({ won: run?.kind === 'story' ? 1 : 0 });
     if (run?.kind === 'endless') {
       store.data.honey = w.bee.honey;
       run.score += w.score; run.lap++;
-      if (store.endlessScore(run.score)) ui.banner(`New record: ${run.score}!`);
+      if (record(run.mode, run.score, run.lap)) ui.banner(`New record: ${run.score}!`);
       store.write();
+      void online.sync();
       begin(endlessLevel(run.seed, run.lap), w.bee.hearts);
       return;
     }
     const n = w.n;
     store.finishLevel(n, w.bee.honey);
+    void online.sync();
     if (n === LEVELS.length) { audio.music('ending'); await ui.story(STORY.ending!); }
     await ui.levelDone(n);
     goHome(n === LEVELS.length ? 'pots_full' : `home${(n % 3) + 1}`);
@@ -129,12 +169,17 @@ async function main(): Promise<void> {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (paused || (world && loading)) return;
+    tally.seconds += dt;
+    if (tally.seconds > 15) keepCounts();
     if (world) {
       // Long pictures are cut into short steps, so that nothing flies through a door.
       const w = world, total = dt * speed, steps = Math.max(1, Math.ceil(total / 0.02)), input = ui.read();
+      const bears = w.beaten, boss = w.bossBeaten;
       for (let i = 0; i < steps && world === w; i++) {
         w.step(total / steps, robot ? robot(w, total / steps) : i === 0 ? input : { ...input, lookX: 0, lookY: 0 });
       }
+      tally.bears += w.beaten - bears;
+      if (w.bossBeaten && !boss) tally.bosses++;
       news(w);
       if (world === w) show(w);
     } else if (hive) {
@@ -149,8 +194,7 @@ async function main(): Promise<void> {
   const bar = document.getElementById('loading-bar');
   if (bar) bar.style.width = '60%';
   await nextPicture();
-  hive = new Hive(store.data.finished, (n) => isLevelOpen(store.data, n), isEndlessOpen(store.data));
-  stage.showHive(hive);
+  showDoors();
   await stage.warmUp();
   stage.frame(0);
   document.getElementById('loading')?.remove();
@@ -158,19 +202,21 @@ async function main(): Promise<void> {
   uiRoot.style.visibility = '';
   let fresh: ReturnType<typeof keepFresh> | null = null;
   requestAnimationFrame(loop);
+  void online.sync();
+  window.addEventListener('online', () => void online.sync());
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) return; keepScore(); if (!paused) { hold(true); ui.showPause(); } });
-  stage.renderer.domElement.addEventListener('webglcontextlost', () => { keepScore(); location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) return; keepScore(); keepCounts(); online.flush(); if (!paused) { hold(true); ui.showPause(); } });
+  stage.renderer.domElement.addEventListener('webglcontextlost', () => { keepScore(); keepCounts(); location.reload(); });
   void navigator.storage?.persist?.().catch(() => false);
-  if ('serviceWorker' in navigator && import.meta.env.PROD) fresh = keepFresh(`${import.meta.env.BASE_URL}sw.js`, () => !!world || !!document.querySelector('.story'));
+  if ('serviceWorker' in navigator && import.meta.env.PROD) fresh = keepFresh(`${import.meta.env.BASE_URL}sw.js`, () => !!world || !!document.querySelector('.story, .code-page, .name-page'));
 
   // The page with "?test" lets a robot play. It changes nothing for a player.
   if (test) {
     Object.assign(window, {
       __bee: {
-        store, stage, world: () => world, hive: () => hive, info: () => stage.renderer.info.render,
+        store, online, stage, world: () => world, hive: () => hive, info: () => stage.renderer.info.render,
         start: (n: number) => { audio.unlock(); run = { kind: 'story', n }; begin(LEVELS[n - 1]!); },
-        endless: (seed: number, lap: number) => { run = { kind: 'endless', seed, lap, score: 0 }; begin(endlessLevel(seed, lap)); },
+        endless: (seed: number, lap: number) => { run = { kind: 'endless', seed, lap, score: 0, mode: store.data.mode }; begin(endlessLevel(seed, lap)); },
         robot: (on: boolean, times = 1) => { robot = on ? createRobot() : null; speed = times; },
         plan: (dt: number) => { thumbs ??= createRobot(); return world ? thumbs(world, dt) : null; },
         home: () => goHome(),

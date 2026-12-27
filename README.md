@@ -2,7 +2,7 @@
 
 A 3D game for the iPad. You are the bee, and you see what the bee sees. You collect honey from giant flowers, sting bears and bear-bats, throw boxes, and beat ten bosses. After each level you fly home to the beehive. [docs/DESIGN-v2.md](docs/DESIGN-v2.md) describes version 2, and [docs/SPEC.md](docs/SPEC.md) holds the first design from the interview with the designer.
 
-The game has ten levels in ten worlds and an endless mode. It runs in the browser, needs no server, and works without the internet after the first visit. Older versions stay online, for example at `/v1.0/`.
+The game has ten levels in ten worlds and an endless mode. It runs in the browser and works without the internet after the first visit. When there is internet, it also saves the progress online and shows a list of the best bees. Older versions stay online, for example at `/v1.0/`.
 
 ## Controls
 
@@ -29,6 +29,8 @@ npm run e2e       # browser tests with touch events (needs Microsoft Edge)
 npm run e2e:whole # a robot plays all levels in the browser
 ```
 
+`npm run dev` and `npm run preview` also run the API, with a database in memory. It is empty after each start. To try the real Worker with a local database, run `npm run build` and then `npx wrangler dev`.
+
 The Safari-engine test needs one extra download: `npx playwright install webkit`.
 
 | Folder | Content |
@@ -38,7 +40,10 @@ The Safari-engine test needs one extra download: `npx playwright install webkit`
 | `src/ui` | Menus, touch controls, story pages (HTML and CSS) |
 | `src/art` | The flat pictures of the menus, as SVG text in code |
 | `src/audio` | Sound effects, music, and the buzz language of the bees, computed at run time |
-| `src/core` | Saved progress |
+| `src/core` | Saved progress and stats on the device |
+| `src/online` | Progress online: sending, merging two devices, the rules for names, the secret code. The game and the server share these rules |
+| `src/server` | The API, a Cloudflare Worker with a D1 database |
+| `tools` | The script that archives a version, and the local API for `npm run dev` and `npm run preview` |
 | `versions` | Finished versions of the game. Each one stays online under its own address |
 | `e2e` | Browser tests |
 

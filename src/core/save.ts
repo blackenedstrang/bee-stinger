@@ -1,8 +1,11 @@
 /** Progress and settings on the device. No DOM and no game imports, so tests run it in Node. */
+import { addStats, noStats, readStats, type Stats } from './stats';
 
 /** Version 1 of the game keeps its own save. The old versions at /v1.0/ and /v1.1/ still use it, so it is only read. */
 export const OLD_SAVE_KEY = 'bee-stinger-save-v1';
 export const SAVE_KEY = 'bee-stinger-save-v2';
+/** The counts have a key of their own: version 2.0 at /v2.0/ writes the save again and would drop them from it. */
+export const STATS_KEY = 'bee-stinger-stats-v1';
 export const LEVEL_COUNT = 10;
 
 export type DifficultyMode = 'normal' | 'hard';
@@ -76,15 +79,47 @@ export const isEndlessOpen = (s: SaveData): boolean => s.openAll || s.finished >
 /** The storage can be full or blocked, for example in a private tab. The game then goes on without saving. */
 export class SaveStore {
   data: SaveData;
+  /** Called after each change. src/online/sync.ts listens here. It must not throw. */
+  onWrite: (() => void) | null = null;
+  /** True if the save was missing or unreadable at the start. That is not the same as a player who deleted the progress. */
+  readonly lost: boolean;
+  /** The same for the counts. An iPad that played only version 2.0 has none. */
+  readonly statsLost: boolean;
+  private counts: Stats;
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
     const read = (key: string): string | null => {
       try { return storage?.getItem(key) ?? null; } catch { return null; }
     };
     const text = read(SAVE_KEY);
+    let whole: unknown = null;
+    try { whole = JSON.parse(text ?? 'null'); } catch { /* unreadable */ }
+    this.lost = typeof whole !== 'object' || whole === null;
     this.data = text === null ? takeOver(read(OLD_SAVE_KEY)) : readSave(text);
+    this.counts = noStats();
+    this.statsLost = this.storedStats() === null;
   }
+  private storedStats(): Stats | null {
+    try {
+      const v = JSON.parse(this.storage?.getItem(STATS_KEY) ?? 'null') as unknown;
+      return typeof v === 'object' && v !== null ? readStats(v) : null;
+    } catch { return null; }
+  }
+  /** What this device counted. Another tab can count too, so the storage is asked each time. */
+  get stats(): Stats {
+    this.counts = this.storedStats() ?? this.counts;
+    return this.counts;
+  }
+  set stats(s: Stats) {
+    this.counts = s;
+    try { this.storage?.setItem(STATS_KEY, JSON.stringify(s)); } catch { /* counts only until the page closes */ }
+  }
+  /** Adds what just happened. It does not call onWrite, so counting the time never starts a call to the server. */
+  count(more: Partial<Stats>): void { this.stats = addStats(this.stats, readStats(more)); }
   write(): boolean {
-    try { this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data)); return !!this.storage; } catch { return false; }
+    let done = !!this.storage;
+    try { this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch { done = false; }
+    this.onWrite?.();
+    return done;
   }
   finishLevel(n: number, honey: number): void {
     this.data.finished = Math.max(this.data.finished, n);
@@ -100,6 +135,7 @@ export class SaveStore {
   /** Deletes the progress and keeps the settings. */
   reset(): void {
     this.data = { ...freshSave(), settings: this.data.settings, mode: this.data.mode };
+    this.stats = noStats();
     this.write();
   }
 }

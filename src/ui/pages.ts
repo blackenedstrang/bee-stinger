@@ -2,6 +2,8 @@
 import { isEndlessOpen, LEVEL_COUNT, LOOK_SPEEDS, type DifficultyMode, type LookSpeed, type SaveData, type Settings } from '../core/save';
 import { button, flyingBee, h, pic } from './dom';
 import { nodeState } from './logic';
+import { bestButton, hello, modeSwitch, nameButton, onlineBlock } from './online';
+import type { Online } from '../online/sync';
 
 /** The worlds of the levels, in order, with the colors of their cards. */
 const WORLDS: [name: string, from: string, to: string][] = [
@@ -40,7 +42,7 @@ export function versionsPage(back: () => void): HTMLElement {
   );
 }
 
-export function titlePage(onPlay: () => void, onVersions: () => void): HTMLElement {
+export function titlePage(player: string | null, onPlay: () => void, onVersions: () => void): HTMLElement {
   const name = h('h1', 'name');
   for (const word of ['Bee', 'Stinger']) {
     const w = h('span', 'word', word);
@@ -52,7 +54,7 @@ export function titlePage(onPlay: () => void, onVersions: () => void): HTMLEleme
     h('div', 'rays'), ...bees,
     h('div', 'hero', pic('logo_bee', 'logo')),
     name,
-    h('p', 'subtitle', 'You are the bee!'),
+    h('p', 'subtitle', hello(player)),
     button('big play', 'play', onPlay, h('span', 'pulse', h('i', 'triangle'), 'Play')),
     button('version-chip', 'versions', onVersions, `v${__VERSION__}`),
   );
@@ -80,6 +82,7 @@ export interface LevelsActions {
   endless(): void;
   mode(m: DifficultyMode): void;
   settings(): void;
+  best(): void;
   hive(): void;
 }
 
@@ -102,25 +105,14 @@ export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
   const endlessOpen = isEndlessOpen(save);
   const endless = button(`level-endless ${endlessOpen ? 'open' : 'locked'}`, 'level-endless', () => on.endless(),
     endlessOpen ? h('span', 'loop', '∞') : pic('ui_lock', 'lock'),
-    h('span', '', endlessOpen && save.endlessBest > 0 ? `Endless · best ${save.endlessBest}` : 'Endless'),
+    h('span', '', 'Endless', endlessOpen && save.endlessBest > 0 ? h('small', '', `Your best: ${save.endlessBest}`) : null),
   );
   endless.disabled = !endlessOpen;
 
-  const modes = h('div', 'mode-switch');
-  const pills = (['normal', 'hard'] as const).map((m) => {
-    const b = button(`pill ${m}`, `mode-${m}`, () => {
-      for (const p of pills) p.setAttribute('aria-pressed', String(p === b));
-      on.mode(m);
-    }, m === 'hard' ? 'Hard' : 'Normal');
-    b.setAttribute('aria-pressed', String(save.mode === m));
-    modes.append(b);
-    return b;
-  });
-
   return h('section', 'page levels',
-    h('header', '', modes, h('h2', 'ribbon', 'Levels'), button('round gear', 'settings', () => on.settings(), pic('ui_gear'))),
+    h('header', '', modeSwitch(save.mode, on.mode), h('h2', 'ribbon', 'Levels'), button('round gear', 'settings', () => on.settings(), pic('ui_gear'))),
     h('div', 'level-grid', ...cards),
-    h('footer', '', endless, button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'Back to the hive')),
+    h('footer', '', endless, bestButton(() => on.best()), button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'To the hive')),
   );
 }
 
@@ -130,11 +122,13 @@ export interface SettingsActions {
   openAll(): void;
   reset(): void;
   back(): void;
+  useCode(): void;
+  rename(): void;
 }
 
 const SPEED_NAMES: Record<LookSpeed, [string, string]> = { 0.6: ['slow', 'Slow'], 1: ['normal', 'Normal'], 1.5: ['fast', 'Fast'] };
 
-export function settingsPage(save: SaveData, on: SettingsActions): HTMLElement {
+export function settingsPage(save: SaveData, online: Online, on: SettingsActions): HTMLElement {
   const rows: [Exclude<keyof Settings, 'look'>, string, string][] = [
     ['blood', 'Blood', 'Small red drops in fights'],
     ['music', 'Music', 'A tune for each place'],
@@ -192,8 +186,9 @@ export function settingsPage(save: SaveData, on: SettingsActions): HTMLElement {
 
   return h('section', 'page settings-page',
     h('div', 'panel',
-      h('header', '', h('h2', '', 'Settings'), button('big small honeyed', 'back', () => on.back(), 'Done')),
+      h('header', '', h('h2', '', 'Settings'), nameButton(online, on.rename), button('big small honeyed', 'back', () => on.back(), 'Done')),
       h('div', 'switches', ...switches, look),
+      onlineBlock(online, on),
       tools,
     ),
   );
