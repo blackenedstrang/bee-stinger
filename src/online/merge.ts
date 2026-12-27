@@ -2,10 +2,13 @@
  * The progress as the server stores it, and the rule that brings two copies of it together.
  * The game and the server share this file, so both always come to the same result.
  */
-import { LEVEL_COUNT, LOOK_SPEEDS, type SaveData } from '../core/save';
+import { HAT_MOST, LEVEL_COUNT, LOOK_SPEEDS, readHats, type SaveData } from '../core/save';
 import { isMode } from './score';
 
-export interface CloudSave extends Omit<SaveData, 'v'> {
+export interface CloudSave extends Omit<SaveData, 'v' | 'hats' | 'hat'> {
+  /** Both are missing in a copy of version 2.1 and older, which knows no hats. "Missing" means "unknown", and not "no hats". */
+  hats?: number[];
+  hat?: number;
   /**
    * How many times the player deleted the progress. A copy with a higher number wins as a whole,
    * so an old copy on another device or on the server cannot bring deleted progress back.
@@ -22,11 +25,11 @@ const flag = (v: unknown): v is boolean => typeof v === 'boolean';
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Takes only the known fields, always in the same order, so two equal copies give the same text. */
-export function toCloud(s: Omit<SaveData, 'v'>, gen: number, at: number): CloudSave {
+export function toCloud(s: Omit<CloudSave, 'gen' | 'at'>, gen: number, at: number): CloudSave {
   const { blood, music, sound, captions, look, swapY } = s.settings;
   return {
     finished: s.finished, openAll: s.openAll, honey: Math.round(s.honey), mode: s.mode, endlessBest: s.endlessBest,
-    settings: { blood, music, sound, captions, look, swapY }, gen, at,
+    settings: { blood, music, sound, captions, look, swapY }, ...(s.hats ? { hats: readHats(s.hats), hat: s.hat ?? 0 } : {}), gen, at,
   };
 }
 
@@ -36,8 +39,14 @@ export function checkCloud(v: unknown): CloudSave | null {
   const s = v.settings;
   const good = whole(v.finished, LEVEL_COUNT) && flag(v.openAll) && whole(v.honey, 100) && isMode(v.mode) && whole(v.endlessBest, BEST_MOST)
     && whole(v.gen, 1e6) && whole(v.at, 1e14)
-    && flag(s.blood) && flag(s.music) && flag(s.sound) && flag(s.captions) && flag(s.swapY) && LOOK_SPEEDS.some((k) => k === s.look);
+    && flag(s.blood) && flag(s.music) && flag(s.sound) && flag(s.captions) && flag(s.swapY) && LOOK_SPEEDS.some((k) => k === s.look) && goodHats(v);
   return good ? toCloud(v as unknown as CloudSave, v.gen as number, v.at as number) : null;
+}
+
+/** A copy without hats is a good copy. A copy with hats must have good ones, and the chosen one is one of them. */
+function goodHats({ hats, hat }: Record<string, unknown>): boolean {
+  if (hats === undefined && hat === undefined) return true;
+  return Array.isArray(hats) && hats.length <= HAT_MOST && readHats(hats).length === hats.length && (hat === 0 || hats.includes(hat));
 }
 
 export const sameCloud = (a: CloudSave, b: CloudSave): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -47,22 +56,27 @@ export function merge(a: CloudSave, b: CloudSave): CloudSave {
     // The progress was deleted on one side. That side wins, but the settings still come from the newer one.
     const [won, lost] = a.gen > b.gen ? [a, b] : [b, a];
     const { mode, settings } = lost.at > won.at ? lost : won;
-    return toCloud({ ...won, mode, settings }, won.gen, Math.max(won.at, lost.at));
+    // The hats go away with the progress, also if an old version without hats deleted it.
+    const hats = won.hats ?? (lost.hats && []);
+    return toCloud({ ...won, mode, settings, hats, hat: won.hat }, won.gen, Math.max(won.at, lost.at));
   }
-  const newer = b.at > a.at ? b : a;
+  const newer = b.at > a.at ? b : a, older = newer === a ? b : a;
+  // All hats of both sides. A side that has no hat at all did not choose one.
+  const hats = a.hats || b.hats ? readHats([...(a.hats ?? []), ...(b.hats ?? [])]) : undefined, hat = newer.hats?.length ? newer.hat : older.hat;
   return toCloud({
     ...newer,
     finished: Math.max(a.finished, b.finished),
     openAll: a.openAll || b.openAll,
     endlessBest: Math.max(a.endlessBest, b.endlessBest),
+    hats, hat,
   }, a.gen, newer.at);
 }
 
 /**
  * A device joins a player with a recovery code. Both sides keep their best progress: how often this device deleted
- * its own progress before says nothing about the player that it joins. Honey, difficulty, and settings come from the player.
+ * its own progress before says nothing about the player that it joins. Honey, difficulty, settings, and the chosen hat come from the player.
  */
 export const join = (player: CloudSave, device: CloudSave): CloudSave => merge(player, { ...device, gen: player.gen, at: 0 });
 
 /** True if a player would miss this progress. Settings alone are not progress. */
-export const hasProgress = (s: Pick<SaveData, 'finished' | 'endlessBest'>): boolean => s.finished > 0 || s.endlessBest > 0;
+export const hasProgress = (s: Pick<CloudSave, 'finished' | 'endlessBest' | 'hats'>): boolean => s.finished > 0 || s.endlessBest > 0 || !!s.hats?.length;

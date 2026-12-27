@@ -80,6 +80,7 @@ export class Online {
     this.seen = this.s.last;
     // A save that is lost must not look like deleted progress. The copy of this file brings it back.
     if (store.lost && hasProgress(this.s.last)) this.fill();
+    if (store.hatsLost && this.s.last.hats?.length) store.setHats(this.s.last.hats, this.s.last.hat ?? 0);
     if (store.statsLost && anyStats(this.s.counted)) store.stats = this.s.counted;
     this.touch();
     this.keep();
@@ -103,14 +104,22 @@ export class Online {
       code: isCode(o.code) ? o.code : null,
       name: cleanName(o.name),
       nameSent: o.nameSent === true,
-      last: checkCloud(o.last) ?? toCloud(freshSave(), 0, 0),
+      last: this.withHats(checkCloud(o.last) ?? toCloud(freshSave(), 0, 0)),
       dirty: o.dirty === true,
       best,
       device: isDevice(o.device) ? o.device : makeDevice(),
       counted: readStats(o.counted), countSent: readStats(o.countSent), others: readStats(o.others),
     };
   }
+  /** An older version on the same iPad writes its state without hats. They are still on the device, so they come from there. */
+  private withHats(last: CloudSave): CloudSave {
+    if (last.hats) return last;
+    // Only a deletion leaves a higher number and no progress. It was a deletion of the hats too.
+    if (last.gen > this.store.hatsGen && !hasProgress(last)) this.store.setHats([], 0);
+    return toCloud({ ...last, hats: this.store.data.hats, hat: this.store.data.hat }, last.gen, last.at);
+  }
   private keep(): void {
+    if (this.store.hatsGen !== this.s.last.gen) { this.store.hatsGen = this.s.last.gen; this.store.setHats(this.store.data.hats, this.store.data.hat); }
     try { if (this.storage) this.storage.setItem(ONLINE_KEY, JSON.stringify(this.s)); else this.usable = false; } catch { this.usable = false; }
   }
   /** Another tab can write too, so the stored state is the true one. */
@@ -125,12 +134,14 @@ export class Online {
     const was = this.s.last, seen = this.seen, mine = toCloud(this.store.data, seen.gen, seen.at);
     let counts = this.store.stats;
     const wiped = statsFell(this.s.counted, counts);
-    const deleted = wiped || mine.finished < seen.finished || mine.endlessBest < seen.endlessBest || (seen.openAll && !mine.openAll);
+    const deleted = wiped || mine.finished < seen.finished || mine.endlessBest < seen.endlessBest || (seen.openAll && !mine.openAll) || !!seen.hats?.some((n) => !mine.hats?.includes(n));
     if (deleted) {
       mine.gen = Math.max(was.gen, seen.gen) + 1;
       // The old version deletes the save only. The counts belong to the same progress.
       if (!wiped) this.store.stats = counts = noStats();
       this.s.others = noStats();
+      this.store.setHats([], 0);
+      mine.hats = []; mine.hat = 0;
     }
     // One more than the last time, so a clock that is wrong does not make this change look old.
     const here = deleted || !sameCloud(mine, seen);
@@ -148,10 +159,13 @@ export class Online {
 
   /** Takes the copy of the server, together with everything that changed on the device since `sent` went out. */
   private take(sent: CloudSave, r: Reply, count: Stats, joined = false): void {
-    const got = Online.saveOf(r), others = checkStats(r.body.others);
+    let got = Online.saveOf(r);
+    const others = checkStats(r.body.others);
     if (!others) throw new Failed();
     this.touch();
     const mine = this.s.last;
+    // A server of version 2.1 says nothing about hats. So the hats of the device stay, except after a deletion.
+    if (!got.hats) got = toCloud({ ...got, ...(!joined && got.gen > mine.gen ? { hats: [], hat: 0 } : { hats: mine.hats, hat: mine.hat }) }, got.gen, got.at);
     // After joining another player, only the deletions since `sent` count, on top of the number of that player.
     const next = sameCloud(mine, sent) ? got : merge(got, joined ? { ...mine, gen: got.gen + mine.gen - sent.gen } : mine);
     // Another device deleted the progress. What this one counted before belongs to it.
@@ -165,10 +179,10 @@ export class Online {
   }
   /** Puts the last known progress into the save of the game. False if it is there already. */
   private fill(): boolean {
-    const { gen, at, ...progress } = this.s.last;
+    const { gen, at, hats = [], hat = 0, ...progress } = this.s.last;
     if (sameCloud(toCloud(this.store.data, gen, at), this.s.last)) return false;
     // The game changes its settings in place, so it gets its own copy.
-    this.store.data = { v: 2, ...progress, settings: { ...progress.settings } };
+    this.store.data = { v: 2, ...progress, hats: [...hats], hat, settings: { ...progress.settings } };
     this.store.write();
     return true;
   }

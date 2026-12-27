@@ -6,7 +6,11 @@ export const OLD_SAVE_KEY = 'bee-stinger-save-v1';
 export const SAVE_KEY = 'bee-stinger-save-v2';
 /** The counts have a key of their own: version 2.0 at /v2.0/ writes the save again and would drop them from it. */
 export const STATS_KEY = 'bee-stinger-stats-v1';
+/** The hats have one too, for the same reason. This key is the true one, the save only has a copy. */
+export const HATS_KEY = 'bee-stinger-hats-v1';
 export const LEVEL_COUNT = 10;
+/** Hat numbers go up to here. A newer version can have more hats than this one, and they stay in the save. */
+export const HAT_MOST = 99;
 
 export type DifficultyMode = 'normal' | 'hard';
 /** How fast the view turns: slow, normal, fast. */
@@ -31,18 +35,26 @@ export interface SaveData {
   honey: number;
   mode: DifficultyMode;
   endlessBest: number;
+  /** The numbers of the hats that the player found, the lowest first. The hat of level 1 is number 1. */
+  hats: number[];
+  /** The hat on the head of the bee, or 0. */
+  hat: number;
   settings: Settings;
 }
 
 export function freshSave(): SaveData {
   return {
-    v: 2, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0,
+    v: 2, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, hats: [], hat: 0,
     settings: { blood: true, music: true, sound: true, captions: true, look: 1, swapY: false },
   };
 }
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+
+/** Good hat numbers only, each one time, the lowest first. */
+export const readHats = (v: unknown): number[] =>
+  [...new Set(Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= HAT_MOST) : [])].sort((a, b) => a - b);
 
 /** Reads saved text. Broken or missing parts fall back to the defaults, so a bad save never stops the game. */
 export function readSave(text: string | null): SaveData {
@@ -51,6 +63,7 @@ export function readSave(text: string | null): SaveData {
   let o: Record<string, unknown>;
   try { o = JSON.parse(text) as Record<string, unknown>; } catch { return d; }
   if (!o || typeof o !== 'object') return d;
+  const hats = readHats(o.hats);
   const s = (o.settings && typeof o.settings === 'object' ? o.settings : {}) as Record<string, unknown>;
   return {
     v: 2,
@@ -59,6 +72,7 @@ export function readSave(text: string | null): SaveData {
     honey: num(o.honey, 0, 100, 0),
     mode: o.mode === 'hard' ? 'hard' : 'normal',
     endlessBest: Math.floor(num(o.endlessBest, 0, 1e9, 0)),
+    hats, hat: hats.includes(o.hat as number) ? (o.hat as number) : 0,
     settings: {
       blood: bool(s.blood, true), music: bool(s.music, true), sound: bool(s.sound, true), captions: bool(s.captions, true),
       look: LOOK_SPEEDS.find((v) => v === s.look) ?? 1,
@@ -85,6 +99,10 @@ export class SaveStore {
   readonly lost: boolean;
   /** The same for the counts. An iPad that played only version 2.0 has none. */
   readonly statsLost: boolean;
+  /** The same for the hats. An iPad that played only older versions has none. */
+  readonly hatsLost: boolean;
+  /** How many times the progress was deleted when these hats were stored. src/online/sync.ts sets it. */
+  hatsGen = 0;
   private counts: Stats;
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
     const read = (key: string): string | null => {
@@ -95,6 +113,14 @@ export class SaveStore {
     try { whole = JSON.parse(text ?? 'null'); } catch { /* unreadable */ }
     this.lost = typeof whole !== 'object' || whole === null;
     this.data = text === null ? takeOver(read(OLD_SAVE_KEY)) : readSave(text);
+    let own: Record<string, unknown> = {};
+    try { own = (JSON.parse(read(HATS_KEY) ?? '{}') ?? {}) as typeof own; } catch { /* unreadable */ }
+    this.hatsLost = !Array.isArray(own.hats);
+    if (!this.hatsLost) {
+      this.data.hats = readHats(own.hats);
+      this.data.hat = this.data.hats.includes(own.hat as number) ? (own.hat as number) : 0;
+      this.hatsGen = num(own.gen, 0, 1e6, 0);
+    }
     this.counts = noStats();
     this.statsLost = this.storedStats() === null;
   }
@@ -115,8 +141,23 @@ export class SaveStore {
   }
   /** Adds what just happened. It does not call onWrite, so counting the time never starts a call to the server. */
   count(more: Partial<Stats>): void { this.stats = addStats(this.stats, readStats(more)); }
+  /** Stores the hats, without a word to src/online/sync.ts. */
+  setHats(hats: number[], hat: number): void {
+    this.data.hats = readHats(hats);
+    this.data.hat = this.data.hats.includes(hat) ? hat : 0;
+    try { this.storage?.setItem(HATS_KEY, JSON.stringify({ hats: this.data.hats, hat: this.data.hat, gen: this.hatsGen })); } catch { /* the hats stay until the page closes */ }
+  }
+  /** The bee found a hat, and it puts it on. False if it had this hat before. */
+  findHat(n: number): boolean {
+    const isNew = !this.data.hats.includes(n);
+    if (isNew) { this.setHats([...this.data.hats, n], n); this.write(); }
+    return isNew;
+  }
+  /** Puts on a hat that the player has, or none with 0. */
+  wear(n: number): void { this.setHats(this.data.hats, n); this.write(); }
   write(): boolean {
     let done = !!this.storage;
+    this.setHats(this.data.hats, this.data.hat);
     try { this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch { done = false; }
     this.onWrite?.();
     return done;
@@ -132,7 +173,7 @@ export class SaveStore {
     this.write();
     return true;
   }
-  /** Deletes the progress and keeps the settings. */
+  /** Deletes the progress with the hats, and keeps the settings. */
   reset(): void {
     this.data = { ...freshSave(), settings: this.data.settings, mode: this.data.mode };
     this.stats = noStats();
