@@ -66,6 +66,8 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const route = (await page.evaluate(() => (window as any).__bee.route())) as Way[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const grid = (await page.evaluate(() => (window as any).__bee.grid())) as string[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if (o.speed) await page.evaluate((v) => (window as any).__bee.speed(v), o.speed);
   const touch = await Touches.on(page);
   let i = 0, best = 0, bestAt = 0, deaths = 0, wasGone = false, jumpFrom = 0, waitFrom = 0, tap = 0, stickyAt = 0, boxAt = 0, pushOf = -1, pushDir = 1, foeFrom = 0, foeSkip = 0, foesLeft = 0;
@@ -84,7 +86,8 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       await o.onTick?.(s, i);
       const w: Want = { x: 0, y: 0, up: false, sting: false, sticky: false };
       const press = (hold: number) => (tap === 0 ? ((tap = hold), true) : false);
-      const go = (t: P, slow = 60) => {
+      const go = (aim: P, slow = 60) => {
+        const t = s.canFly ? wayTo(grid, s, aim) : aim;
         w.x = clamp((t.x - b.x) / slow, -1, 1);
         if (Math.abs(t.x - b.x) < 10) w.x = 0;
         if (s.canFly) { w.up = t.y < b.y - 14 || (b.vy > 40 && t.y < b.y + 6); if (t.y > b.y + 90) w.y = 1; }
@@ -118,12 +121,24 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         const t = route[Math.min(i, route.length - 1)]!;
         const next = () => { i++; waitFrom = 0; jumpFrom = 0; };
         const dx = t.x - b.x, dy = t.y - b.y;
+        type Lift = { x: number; y: number; w: number; on: boolean; vx: number; vy: number };
+        const lifts = s!.platforms as Lift[];
+        const ride = b.grounded ? lifts.find((p) => p.on && Math.abs(p.x + p.w / 2 - b.x) < p.w / 2 + 16 && Math.abs(p.y - (b.y + 20)) < 14) : undefined;
+        if (t.do === 'jump' && ride && route[i + 1]?.do === 'wait' && lifts.some((p) => Math.abs(p.x + p.w / 2 - t.x) < p.w / 2 + 420 && p === ride)) { next(); return; }
         if (t.do === 'wait') {
           waitFrom ||= s!.now;
           const n = route[i + 1];
-          go(t, 40);
-          const lift = n && (s!.platforms as State['platforms']).some((p: { x: number; y: number; w: number }) => Math.abs(p.x + p.w / 2 - n.x) < p.w / 2 + 24 && Math.abs(p.y - (n.y + 32)) < 60);
-          if (lift || (s!.now - waitFrom > (t.ms ?? 1500) && !(s!.platforms as unknown[]).length) || s!.now - waitFrom > 14_000) next();
+          let ready = false;
+          if (n && ride) {
+            go({ x: ride.x + ride.w / 2 + Math.sign(n.x - b.x) * (ride.w / 2 - 26), y: b.y }, 30);
+            const gap = Math.abs(n.x - b.x);
+            ready = b.y < n.y + 40 && (gap < 170 || (gap < 300 && ride.vx * (n.x - b.x) <= 0));
+          } else if (n) {
+            go(t, 40);
+            ready = lifts.some((p) => p.on && Math.abs(p.x + p.w / 2 - n.x) < p.w / 2 + 24 && Math.abs(p.y - (n.y + 32)) < 60);
+          }
+          if (ready || (s!.now - waitFrom > (t.ms ?? 1500) && !lifts.length) || s!.now - waitFrom > 16_000) next();
+          else bestAt = s!.now;
           return;
         }
         if (t.do === 'push') {
@@ -180,6 +195,43 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   return { gameMs: last?.now ?? 0, deaths, falls: last?.falls ?? 0, flowers: last?.flowerCount ?? 0, hearts: last?.bee.hearts ?? 0 };
 }
 
+/** The next point on the way through the air to a goal. A search over the map, one cell at a time. */
+function wayTo(grid: string[], s: State, t: P): P {
+  const T = 64, b = s.bee as P, W = grid[0]!.length;
+  const cell = (p: P): [number, number] => [Math.floor(p.x / T), Math.min(11, Math.max(0, Math.floor(p.y / T)))];
+  const [sc, sr] = cell(b), [tc, tr] = cell(t);
+  if (Math.abs(sc - tc) > 45) return t;
+  const shut = new Set((s.doors as { x: number; open: boolean; top: number; rows: number }[]).filter((d) => !d.open).flatMap((d) => Array.from({ length: d.rows }, (_, k) => `${Math.floor(d.x / T)},${d.top + k}`)));
+  const boxes = new Set((s.crates as P[]).map((c) => cell(c).join(',')));
+  const free = (c: number, r: number) => c >= 0 && c < W && r >= 0 && r < 12 && !'#=^'.includes(grid[r]![c]!) && !shut.has(`${c},${r}`) && (!boxes.has(`${c},${r}`) || (c === tc && r === tr));
+  const line = (p: P, q: P) => {
+    const n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 12);
+    for (let k = 1; k <= n; k++) for (const [ox, oy] of [[-19, -19], [19, -19], [-19, 19], [19, 19]] as const) {
+      const x = p.x + ((q.x - p.x) * k) / n + ox, y = p.y + ((q.y - p.y) * k) / n + oy;
+      const [c, r] = cell({ x, y });
+      if (!free(c, r) && !(c === tc && r === tr)) return false;
+    }
+    return true;
+  };
+  if (line(b, t)) return t;
+  const from = new Map<string, string>([[`${sc},${sr}`, '']]);
+  const queue: [number, number][] = [[sc, sr]];
+  let end = '';
+  while (queue.length) {
+    const [c, r] = queue.shift()!;
+    if (c === tc && r === tr) { end = `${c},${r}`; break; }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, -1], [0, 1]] as const) {
+      const k = `${c + dc},${r + dr}`;
+      if (!from.has(k) && (free(c + dc, r + dr) || (c + dc === tc && r + dr === tr)) && Math.abs(c + dc - sc) < 50) { from.set(k, `${c},${r}`); queue.push([c + dc, r + dr]); }
+    }
+  }
+  if (!end) return t;
+  const path: P[] = [];
+  for (let k = end; k; k = from.get(k)!) { const [c, r] = k.split(',').map(Number) as [number, number]; path.unshift({ x: c * T + 32, y: r * T + 32 }); }
+  let best = path[1] ?? t;
+  for (const p of path.slice(1, 14)) if (line(b, p)) best = p;
+  return best;
+}
 /** Finds the place on the route again after a fall or a restart. Goes back, never forward past a box puzzle. */
 function nearest(route: Way[], p: P, from = 0, chunk?: number, to = 1e9): number {
   let bi = -1, bd = 1e9;

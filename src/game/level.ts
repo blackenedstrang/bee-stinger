@@ -706,7 +706,7 @@ export class Level implements World {
       spikes: this.spikes.map((k) => ({ x: k.x, y: k.y })),
       crates: this.crates.map((c) => ({ x: c.x, y: c.y, chunk: c.chunk })),
       platforms: this.platforms.map((p) => ({ x: p.body.x, y: p.body.y, w: p.spot.w, on: p.on, vx: p.body.velocity.x, vy: p.body.velocity.y })),
-      doors: this.doors.map((d) => ({ kind: d.spot.kind, x: d.x, open: d.open, chunk: d.spot.chunk })),
+      doors: this.doors.map((d) => ({ kind: d.spot.kind, x: d.x, open: d.open, chunk: d.spot.chunk, top: d.spot.y / TILE, rows: d.spot.h / TILE })),
       switches: this.switches.map((s) => ({ kind: s.kind, x: s.x, y: s.y, on: s.on, chunk: s.chunk })),
       exit: this.exit ? { x: this.exit.x, y: this.exit.y, open: this.exit.open } : null,
       sleeper: this.sleeper ? { x: this.sleeper.x, state: this.sleeper.state, left: this.sleeper.left } : null,

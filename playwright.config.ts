@@ -3,14 +3,17 @@ import { defineConfig, devices } from '@playwright/test';
 /** iPad Air 3 in landscape: 1112 x 834 points with 2 device pixels for each point. */
 export const IPAD_AIR_3 = { viewport: { width: 1112, height: 834 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } as const;
 
+/** Another port lets two copies of the project run their tests at the same time. */
+const port = Number(process.env.PORT ?? 4173);
+
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   timeout: 90_000,
   workers: 1,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:4173', trace: 'off' },
-  webServer: { command: 'npm run preview', url: 'http://localhost:4173', reuseExistingServer: true, timeout: 60_000 },
+  use: { baseURL: `http://localhost:${port}`, trace: 'off' },
+  webServer: { command: `npx vite preview --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: true, timeout: 60_000 },
   projects: [
     {
       name: 'ipad-air-3',

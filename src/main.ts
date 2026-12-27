@@ -116,6 +116,7 @@ async function main(): Promise<void> {
     Object.assign(window, {
       __bee: {
         state: () => game.level?.state() ?? null,
+        grid: () => game.level?.map.grid ?? [],
         route: () => game.level?.map.route ?? [],
         speed: (v: number) => { if (game.level) game.level.speed = v; },
         start: (n: number) => { audio.unlock(); startLevel(n); },
