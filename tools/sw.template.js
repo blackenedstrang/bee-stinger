@@ -6,7 +6,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
       .then((cache) => Promise.all(FILES.map((f) => fetch(f, { cache: 'no-cache' }).then((r) => {
-        if (!r.ok) throw new Error(`${f}: ${r.status}`);
+        // Cloudflare answers a missing file with the start page. Such an answer must not get into the store.
+        if (!r.ok || (f !== './' && (r.headers.get('content-type') ?? '').includes('text/html'))) throw new Error(`${f}: ${r.status}`);
         return cache.put(f, r);
       }))))
       .then(() => self.skipWaiting()),

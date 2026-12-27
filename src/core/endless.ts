@@ -15,11 +15,14 @@ export function seeded(seed: number): Rng {
   };
 }
 
-/** A short piece with a gate. The gate opens when the enemies of the piece before it are beaten. */
+/**
+ * A short piece with a gate. The gate opens when the enemies of the piece before it are beaten.
+ * Behind every second gate stands a checkpoint.
+ */
 export function gateChunk(i: number, place: Chunk['place']): Chunk {
   const mid = '...g..';
   const roof = place === 'cave' ? '######' : mid;
-  const rows = [roof, ...Array.from({ length: 9 }, () => mid), '######', '######'];
+  const rows = [roof, ...Array.from({ length: 8 }, () => mid), i % 2 === 1 ? '...gC.' : mid, '######', '######'];
   return { id: `gate-${i}`, place, rows, route: [{ at: [1, 9] }, { at: [5, 9] }] };
 }
 

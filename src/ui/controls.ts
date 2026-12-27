@@ -70,8 +70,10 @@ export function createPad(): Pad {
       return;
     }
     const r = zone.getBoundingClientRect();
-    base.style.left = `${stick.cx - r.left}px`;
-    base.style.top = `${stick.cy - r.top}px`;
+    // Only the picture stays inside of the screen. The centre is where the thumb landed.
+    const fit = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    base.style.left = `${fit(stick.cx, r.left + RADIUS + 16, r.right - RADIUS) - r.left}px`;
+    base.style.top = `${fit(stick.cy, r.top + RADIUS, r.bottom - RADIUS - 16) - r.top}px`;
   }
 
   function moveStick(e: PointerEvent): void {
@@ -93,14 +95,12 @@ export function createPad(): Pad {
 
   zone.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (stick) return;
+    // A palm that only rests on the stick gives way to the thumb.
+    if (stick && (stick.x || stick.y)) return;
     capture(zone, e.pointerId);
-    const r = zone.getBoundingClientRect();
-    const fit = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     stick = {
       id: e.pointerId, x: 0, y: 0,
-      cx: fit(e.clientX, r.left + RADIUS + 16, r.right - RADIUS),
-      cy: fit(e.clientY, r.top + RADIUS, r.bottom - RADIUS - 16),
+      cx: e.clientX, cy: e.clientY,
     };
     moveStick(e);
   });

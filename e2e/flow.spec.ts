@@ -131,3 +131,22 @@ test('after the first visit the game starts and plays without a network', async 
   expect(await page.evaluate(async () => (await fetch('./voice/intro1.wav')).status)).toBe(200);
   await context.setOffline(false);
 });
+
+test('after an endless round the next one starts, and leaving keeps the record', async ({ page }) => {
+  await openGame(page, save(9));
+  await page.getByTestId('play').tap();
+  await page.getByTestId('map-endless').tap();
+  await expect.poll(async () => (await state(page))?.n, { timeout: 15_000 }).toBe(0);
+  // Seven beaten enemies and a won round, without the long way.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await page.evaluate(() => { const l = (window as any).__bee.level(); l.score = 7; l.win(); });
+  await expect(page.getByText('Round 2')).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await state(page))?.now ?? 0).toBeGreaterThan(300);
+  const t = (await state(page)).now;
+  await expect.poll(async () => (await state(page)).now, { timeout: 10_000 }).toBeGreaterThan(t + 500);
+  expect((await state(page)).score).toBe(7);
+  await page.getByTestId('btn-pause').tap();
+  await page.getByTestId('quit').tap();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  expect(await page.evaluate(() => (window as any).__bee.store.data.endlessBest)).toBe(7);
+});

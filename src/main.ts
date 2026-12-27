@@ -25,6 +25,7 @@ async function main(): Promise<void> {
   let playing = false;
   let endless = { lap: 0, score: 0, hearts: TUNING.bee.maxHearts as number, rng: seeded(Date.now() & 0xffffff) };
 
+  const keepScore = () => { const l = game.level; if (current?.kind === 'endless' && l) store.endlessScore(l.state().score); };
   const setPaused = (v: boolean) => { game.paused = v; if (v) audio.pause(); else audio.resume(); };
   // The menus stay hidden until the pictures are ready. If not, an early tap on Play is lost.
   const uiRoot = document.getElementById('ui')!;
@@ -34,8 +35,8 @@ async function main(): Promise<void> {
     playEndless: () => { endless = { ...endless, lap: 0, score: 0, hearts: TUNING.bee.maxHearts }; startEndless(); },
     pause: () => { if (playing) { ui.releaseControls(); setPaused(true); ui.showPause(); } },
     resume: () => { ui.showGame(); setPaused(false); },
-    restartLevel: () => { audio.resume(); if (current?.kind === 'level') startLevel(current.n); else { endless = { ...endless, lap: 0, score: 0, hearts: TUNING.bee.maxHearts }; startEndless(); } },
-    quitToMap: () => { audio.resume(); toMap(); },
+    restartLevel: () => { keepScore(); audio.resume(); if (current?.kind === 'level') startLevel(current.n); else { endless = { ...endless, lap: 0, score: 0, hearts: TUNING.bee.maxHearts }; startEndless(); } },
+    quitToMap: () => { keepScore(); audio.resume(); toMap(); },
   });
 
   const bar = document.getElementById('loading-bar');
@@ -46,8 +47,9 @@ async function main(): Promise<void> {
     controls: ui.controls,
     hud: (s) => ui.hud(s),
     say: (line) => { const ms = audio.voice(line); ui.caption(LINES[line] ?? '', Math.max(ms + 500, 2400)); },
-    tell: (text, ms) => ui.caption(text, ms),
+    tell: (text, ms) => ui.caption(text, ms, true),
     blood: () => store.data.settings.blood,
+    won: (honey) => { if (current?.kind === 'level') store.finishLevel(current.n, honey); },
     finish,
     endlessScore: (score) => { ui.banner(store.endlessScore(score) ? `New record: ${score}!` : `Score: ${score}`); },
   });
@@ -64,7 +66,7 @@ async function main(): Promise<void> {
     startLevel(n);
   }
   function begin(run: Run, finish: (r: LevelResult) => void, title: string): void {
-    ui.releaseControls();
+    if (!playing) ui.releaseControls();
     audio.stopVoice();
     game.start(run, host(finish));
     ui.showGame();
@@ -100,7 +102,8 @@ async function main(): Promise<void> {
         store.endlessScore(r.score);
         store.write();
         endless = { ...endless, lap: endless.lap + 1, score: r.score, hearts: r.hearts };
-        startEndless();
+        // The old round must finish its frame before the next one starts.
+        setTimeout(() => { if (current?.kind === 'endless') startEndless(); }, 0);
       },
       endless.lap === 0 ? 'Endless' : `Round ${endless.lap + 1}`,
     );
@@ -111,7 +114,7 @@ async function main(): Promise<void> {
   ui.showTitle();
   uiRoot.style.visibility = '';
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !game.level?.paused) { ui.releaseControls(); setPaused(true); ui.showPause(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepScore(); if (document.hidden && playing && !game.level?.paused) { ui.releaseControls(); setPaused(true); ui.showPause(); } });
   void navigator.storage?.persist?.().catch(() => false);
   if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
 
@@ -135,4 +138,12 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+main().catch(() => {
+  // The start failed, for example because the iPad had too little memory. A second try usually helps.
+  document.getElementById('loading')?.remove();
+  const again = document.createElement('button');
+  again.textContent = 'Try again';
+  again.style.cssText = 'position:fixed;inset:0;margin:auto;width:260px;height:90px;border-radius:45px;border:5px solid #3b2314;background:#ffd34d;font:800 32px system-ui';
+  again.addEventListener('click', () => location.reload());
+  document.body.append(again);
+});
