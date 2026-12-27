@@ -73,7 +73,13 @@ export const TUNING = {
     warnMs: 800,
     touchDamage: 1,
     quakeDamage: 0.5, // designer
-    hitFlashMs: 350,
+    /** After a hit the boss blinks and shots do nothing, so that a fight is more than five quick taps. */
+    hitSafeMs: 1100,
+    chargeSpeed: 430,
+    jumpSpeed: 640,
+    kingJumpSpeed: 980,
+    logSpeed: 760,
+    diveSpeed: 420,
   },
   siren: { bears: 5, atOnce: 2 },
   endless: { bossEvery: 10, maxStep: 8 },

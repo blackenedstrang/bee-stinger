@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bee Stinger</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="A brave little bee, a lot of honey, and very big bears." />
+    <meta name="theme-color" content="#2a1a3e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Bee Stinger" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1a3e; overscroll-behavior: none; }
+      #game { position: fixed; inset: 0; }
+      #game canvas { display: block; }
+      #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: #ffd34d; font: 700 28px ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+      #loading div { width: 260px; height: 18px; border: 3px solid #ffd34d; border-radius: 12px; overflow: hidden; }
+      #loading-bar { display: block; width: 0; height: 100%; background: #ffd34d; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="ui"></div>
+    <div id="loading">Filling the honey pots<div><i id="loading-bar"></i></div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

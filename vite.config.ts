@@ -1,0 +1,41 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Writes dist/sw.js. The service worker stores every file of the game at the first visit,
+ * so the game also starts without a network connection.
+ */
+function offline(): Plugin {
+  let out = 'dist';
+  return {
+    name: 'offline',
+    apply: 'build',
+    configResolved(c) { out = c.build.outDir; },
+    closeBundle() {
+      const files: string[] = [];
+      const walk = (dir: string) => {
+        for (const f of readdirSync(dir)) {
+          const p = join(dir, f);
+          if (statSync(p).isDirectory()) walk(p); else files.push(relative(out, p).replaceAll('\\', '/'));
+        }
+      };
+      walk(out);
+      const list = files.filter((f) => f !== 'sw.js' && f !== '_headers').sort();
+      const hash = createHash('sha256');
+      for (const f of list) hash.update(f).update(readFileSync(join(out, f)));
+      const version = hash.digest('hex').slice(0, 12);
+      // "./" and not "index.html": Cloudflare redirects index.html, and Safari refuses a stored redirect as a page.
+      const urls = ['./', ...list.filter((f) => f !== 'index.html').map((f) => `./${f}`)];
+      const code = readFileSync('tools/sw.template.js', 'utf8').replace('__VERSION__', version).replace('__FILES__', JSON.stringify(urls));
+      writeFileSync(join(out, 'sw.js'), code);
+    },
+  };
+}
+
+export default defineConfig({
+  base: './',
+  build: { target: 'es2022', chunkSizeWarningLimit: 2500, assetsInlineLimit: 0 },
+  plugins: [offline()],
+});
