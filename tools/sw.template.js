@@ -29,6 +29,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  // The online progress always comes from the server. It never gets into the store.
+  if (new URL(request.url).pathname.startsWith('/api/')) return;
   // The folder of another version is not part of this one.
   if (/^v\d+\.\d+(\/|$)/.test(request.url.slice(self.registration.scope.length))) return;
   event.respondWith((async () => {

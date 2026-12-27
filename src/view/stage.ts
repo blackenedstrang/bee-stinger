@@ -12,7 +12,7 @@ import { makeBee, makeBody, makeBoss, makeFoe } from './models';
 import { makeBouncer, makeBox, makeDoor, makeFlower, makeLever, makePad, makePlate, makePost, makeRing, makeShot } from './props';
 import { floorUnder, OwnBee } from './own';
 import { makeHive, makeScenery } from './scenery';
-import { aimSeeThrough, setSeeThrough } from './see';
+import { aimSeeThrough, setClose, setSeeThrough } from './see';
 import { hiveSteer, SideSteer } from './steer';
 
 type Prop = { root: THREE.Object3D };
@@ -280,6 +280,7 @@ export class Stage {
       this.wide += ((b.fast > 0 ? 8 : 0) - this.wide) * Math.min(1, dt * 5);
       if (Math.abs(cam.fov - o.fov - this.wide) > 0.01) { cam.fov = o.fov + this.wide; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld(); this.spot.set(b.x, b.y + 0.6, b.z); aimSeeThrough(0, this.spot, cam, 1.25);
+      setClose(this.zoom.view === 'side' && this.world ? Math.max(1.25, this.spot.distanceTo(cam.position) * 0.62) : 1.25);
       // From the side a flower or a tree can stand in front of the target too.
       const t = this.zoom.view === 'side' ? this.target : null;
       if (t) this.spot.set(t.at.x, t.at.y, t.at.z);

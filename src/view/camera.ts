@@ -98,7 +98,7 @@ export class CameraRig {
   wayYaw = 0;
   /** The enemy that the bee watches. The side view moves and goes back a little, so that both are in the picture. */
   focus: { x: number; z: number } | null = null;
-  private lead = 2.5; private back = 0;
+  private lead = 2.5; private back = 0; private over = 0;
   private view: ViewName;
   private from: ViewName;
   private t = 1;
@@ -122,7 +122,7 @@ export class CameraRig {
   /** `peekX` and `peekY` are the turn of the thumb in the side view, in radians. */
   update(dt: number, b: Bee, room: Room, zoom: Zoom, round: boolean, peekX = 0, peekY = 0): Shot {
     const far = Math.hypot(b.x - this.last.x, b.y - this.last.y, b.z - this.last.z) > 5;
-    if (far) { this.y = b.y; this.free = 1; this.slide = AHEAD; this.len = 0; this.lead = 2.5; this.back = 0; this.wayYaw = room.way(b.z); this.round = null; }
+    if (far) { this.y = b.y; this.free = 1; this.slide = AHEAD; this.len = 0; this.lead = 2.5; this.back = this.over = 0; this.wayYaw = room.way(b.z); this.round = null; }
     this.last.x = b.x; this.last.y = b.y; this.last.z = b.z;
     this.y = Math.abs(b.y - this.y) > 2.5 ? b.y - Math.sign(b.y - this.y) * 2.5 : near(this.y, b.y, 12, dt);
     this.t = Math.min(1, this.t + dt / CHANGE);
@@ -156,15 +156,19 @@ export class CameraRig {
     const way = this.wayYaw, y = this.y + 0.9 + zoom.side * 0.24, min = Math.min(zoom.side, 7), nx = Math.cos(way), nz = -Math.sin(way);
     // How far the enemy is on the way: positive is to the right side of the screen. The picture goes a little too far to the right, because the action buttons cover that corner.
     const f = this.focus, on = f ? -Math.sin(way) * (f.x - b.x) - Math.cos(way) * (f.z - b.z) : 0;
-    this.lead = near(this.lead, f ? clamp(on * 0.55 + (on > 0 ? Math.min(on * 0.12, 1.4) : 0), -7, 9) : 2.5, 2.5, dt); this.back = near(this.back, f ? clamp((Math.abs(on) - 5) * 0.55, 0, 5) : 0, 2.5, dt);
+    this.lead = near(this.lead, f ? clamp(on * 0.5 + (on > 0 ? Math.min(on * 0.1, 1) : 0), -7, 8) : 2.5, 2.5, dt); this.back = near(this.back, f ? clamp((Math.abs(on) - 5) * 0.55, 0, 5) : 0, 2.5, dt);
+    // An enemy between the camera and the bee would fill the lower corner, so the camera goes back behind it, if there is room.
+    this.over = near(this.over, f ? clamp((nx * (f.x - b.x) + nz * (f.z - b.z)) * 0.65, 0, 8) : 0, 2.5, dt);
     const far = zoom.side + this.back, ahead = AHEAD - this.back * 0.06;
     let gap = 0;
-    while (gap < far && room.open(b.x + nx * (gap + 0.25), y, b.z + nz * (gap + 0.25), KEEP)) gap += 0.25;
+    while (gap < far + this.over && room.open(b.x + nx * (gap + 0.25), y, b.z + nz * (gap + 0.25), KEEP)) gap += 0.25;
+    const over = Math.min(this.over, Math.max(0, gap - far * 0.9));
+    gap -= over;
     const want = clamp(gap / Math.cos(ahead), min, far), slide = clamp(Math.acos(clamp(gap / want, -1, 1)), ahead, MOST);
     this.slide = near(this.slide, slide, 3.5, dt); this.len = near(this.len || want, want, 3.5, dt);
     const turn = way + Math.PI / 2 - this.slide + this.turned, lead = this.lead * (1 - (this.slide - ahead) / (MOST - ahead));
-    const px = b.x - Math.sin(way) * lead, pz = b.z - Math.cos(way) * lead;
-    return { x: px, y: this.y + 1.35, z: pz, round: turn, high: this.lifted - 0.2 - this.back * 0.025 - Math.max(0, zoom.side - this.len) * 0.02, len: this.len, yaw: turn, pitch: this.lifted - 0.17 - this.back * 0.022, fov };
+    const px = b.x - Math.sin(way) * lead + nx * over, pz = b.z - Math.cos(way) * lead + nz * over;
+    return { x: px, y: this.y + 1.35, z: pz, round: turn, high: this.lifted - 0.2 - this.back * 0.05 - Math.max(0, zoom.side - this.len) * 0.02, len: this.len, yaw: turn, pitch: this.lifted - 0.17 - this.back * 0.035 - this.over * 0.022, fov };
   }
   /** In the beehive the thumb turns the camera around the bee, and the camera follows a bee that flies to the side. */
   private hiveTurn(dt: number, b: Bee, x: number, y: number): void {

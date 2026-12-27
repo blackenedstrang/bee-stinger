@@ -249,7 +249,7 @@ export function painted(clock: Clock, o: PaintOptions = {}): THREE.MeshLambertMa
         float rimK = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
         totalEmissiveRadiance += uRim * rimK * rimK * rimK * ${rim} * ( 0.25 + diffuseColor.rgb );`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace('saturate( dot( geometryNormal, directLight.direction ) )', `saturate( dot( geometryNormal, directLight.direction ) * ${(1 - wrap).toFixed(2)} + ${wrap.toFixed(2)} )`));
-    if (!o.map) seeShader(s);
+    if (!o.map) seeShader(s, true);
   };
   mat.customProgramCacheKey = () => `paint-${!!o.soft}-${!!o.map}-${!!o.glowMap}-${wrap}-${glow}-${rim}`;
   // The ground and the walls stay whole. Plants and single things can get a hole.

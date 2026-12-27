@@ -1,13 +1,15 @@
 /** The HTML layer above the 3D view. main.ts gives it the state of the rules and reads the input from it. */
 import './style.css';
 import { audio } from '../audio';
-import type { SaveStore } from '../core/save';
+import type { DifficultyMode, SaveStore } from '../core/save';
 import { nextView, type ViewName } from '../core/views';
+import type { Online } from '../online/sync';
 import type { Input } from '../sim/types';
 import { createPad, type GrabState } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
 import { createMouse } from './mouse';
+import { boardPage, codePage, hello, namePage, type CodePage } from './online';
 import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
 import { runStory, type StoryRun } from './story';
 import { isTablet } from './tablet';
@@ -63,15 +65,20 @@ export interface Ui {
   story(pages: StoryPage[]): Promise<void>;                   // a tap goes on; at most 20 seconds in total
   levelDone(n: number): Promise<void>;
   releaseControls(): void;
+  /** Another device changed the save. The open page and the settings follow. */
+  refresh(pots: number): void;
 }
 
-type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'hive' | 'game' | 'pause' | 'done';
+type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'board' | 'name' | 'code' | 'hive' | 'game' | 'pause' | 'done';
 
 const playing = (s: Screen) => s === 'game' || s === 'hive';
 
+const isField = (e: Event) => e.target instanceof HTMLInputElement;
+
 /** Nothing on the page may zoom, scroll, select or open a menu. */
 function lockPage(): void {
-  const stop = (e: Event) => e.preventDefault();
+  // The field for the name needs its own touches, for example to paste or to move the cursor.
+  const stop = (e: Event) => { if (!isField(e)) e.preventDefault(); };
   for (const type of ['touchmove', 'gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu', 'selectstart', 'dragstart']) {
     document.addEventListener(type, stop, { passive: false });
   }
@@ -79,7 +86,7 @@ function lockPage(): void {
   document.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 }
 
-export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions): Ui {
+export function createUi(root: HTMLElement, store: SaveStore, online: Online, actions: UiActions): Ui {
   root.classList.add('bee-ui');
   lockPage();
   audio.setMusic(store.data.settings.music);
@@ -141,34 +148,71 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
     play.hidden = !(playing(next) || next === 'pause');
     play.classList.toggle('frozen', next === 'pause');
     pages.replaceChildren(...(page ? [page] : []));
+    // The keyboard of the iPad can move the page.
+    window.scrollTo(0, 0);
   }
 
   function showTitle(): void {
-    go('title', titlePage(() => {
+    // The very first start asks for a name, then for the difficulty.
+    const askMode = () => {
+      if (store.data.finished > 0) { actions.play(); return; }
+      go('mode', modePage((m) => {
+        store.data.mode = m;
+        store.write();
+        actions.play();
+      }));
+    };
+    const askName = () => go('name', namePage({
+      now: '',
+      done: (name) => { online.setName(name); askMode(); },
+      code: () => showCode(askName, askMode),
+    }));
+    go('title', titlePage(online.name, () => {
       audio.unlock();
       audio.music('title');
-      if (store.data.finished === 0) {
-        go('mode', modePage((m) => {
-          store.data.mode = m;
-          store.write();
-          actions.play();
-        }));
-      } else actions.play();
+      if (online.name) askMode();
+      else askName();
     }, () => go('versions', versionsPage(showTitle))));
   }
 
+  /** The save that the levels page shows. */
+  let shown = '';
   function showLevels(): void {
+    shown = JSON.stringify(store.data);
     go('levels', levelsPage(store.data, {
       level: (n) => actions.playLevel(n),
       endless: () => actions.playEndless(),
       mode: (m) => { store.data.mode = m; store.write(); },
       settings: showSettings,
+      best: () => showBoard(store.data.mode),
       hive: () => actions.goHome(),
     }));
   }
 
+  function showBoard(mode: DifficultyMode): void {
+    go('board', boardPage({
+      mode,
+      online,
+      load: (m) => { mode = m; return online.board(m); },
+      progress: () => store.data,
+      rename: () => showName(() => showBoard(mode)),
+      back: showLevels,
+    }));
+  }
+
+  /** Changes the name later on. */
+  function showName(back: () => void): void {
+    go('name', namePage({ now: online.name ?? '', done: (name) => { online.setName(name); back(); }, back }));
+  }
+
+  let codeKeys: CodePage | null = null;
+  function showCode(back: () => void, done: () => void): void {
+    codeKeys = codePage({ use: (code) => online.useCode(code), back, done });
+    go('code', codeKeys.el);
+  }
+
   function showSettings(): void {
-    go('settings', settingsPage(store.data, {
+    go('settings', settingsPage(store.data, online, {
       toggle(k, on) {
         store.data.settings[k] = on;
         store.write();
@@ -185,6 +229,8 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       openAll() { store.data.openAll = true; store.write(); },
       reset() { store.reset(); },
       back: showLevels,
+      useCode: () => showCode(showSettings, showLevels),
+      rename: () => showName(showSettings),
     }));
   }
 
@@ -257,7 +303,8 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
   });
 
   window.addEventListener('keydown', (e) => {
-    if (upright.matches) return;
+    // Letters that the player types into the name are no keys of the game.
+    if (upright.matches || isField(e)) return;
     if (story) {
       if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
         e.preventDefault();
@@ -265,6 +312,7 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       }
       return;
     }
+    if (screen === 'code') { codeKeys?.key(e); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') {
       // Some browsers also send the Esc key that has just freed the mouse.
       if (e.repeat || performance.now() - lostAt < 400) return;
@@ -275,7 +323,7 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
     if (e.code === 'KeyV' && playing(screen) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { typed = true; setView(nextView(store.data.settings.view)); return; }
     if (pad.key(e, true, playing(screen))) { typed = true; e.preventDefault(); }
   });
-  window.addEventListener('keyup', (e) => { pad.key(e, false, playing(screen)); });
+  window.addEventListener('keyup', (e) => { if (!isField(e)) pad.key(e, false, playing(screen)); });
 
   showTitle();
 
@@ -331,5 +379,16 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
       return new Promise((resolve) => { go('done', donePage(n, () => resolve())); });
     },
     releaseControls: () => pad.release(),
+    refresh(count) {
+      pots = count;
+      applyLook();
+      audio.setMusic(store.data.settings.music);
+      audio.setSound(store.data.settings.sound);
+      if (screen === 'hive') hud.hive(pots);
+      else if (screen === 'title') pages.querySelector('.subtitle')!.textContent = hello(online.name);
+      // A question that waits for an answer stays open.
+      else if (screen === 'levels' && shown !== JSON.stringify(store.data)) showLevels();
+      else if (screen === 'settings' && !pages.querySelector('.question')) showSettings();
+    },
   };
 }

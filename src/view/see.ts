@@ -6,6 +6,9 @@ import * as THREE from 'three';
 
 /** The bee and its target as the camera sees them, and how large the holes are: 0 is off. */
 const uSee = { value: [new THREE.Vector4(0, 0, -5, 0), new THREE.Vector4(0, 0, -5, 0)] };
+/** Everything nearer to the camera than this fades away. For plants the side view sets a larger distance, so that the crown of a tree never fills the picture. */
+const uClose = { value: 1.25 }, uCloseFew = { value: 1.25 };
+export const setClose = (plants: number): void => { uClose.value = plants; };
 const all = new Set<THREE.Material>();
 let on = false;
 
@@ -33,13 +36,13 @@ export function aimSeeThrough(which: 0 | 1, at: THREE.Vector3, camera: THREE.Cam
 }
 const V = new THREE.Vector3();
 
-export function seeShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }): void {
-  s.uniforms.uSee = uSee;
+export function seeShader(s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }, plants = false): void {
+  s.uniforms.uSee = uSee; s.uniforms.uClose = plants ? uClose : uCloseFew;
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\n#ifdef SEE\nvarying vec3 vSee;\n#endif')
     .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef SEE\nvSee = mvPosition.xyz;\n#endif');
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\n#ifdef SEE\nvarying vec3 vSee;\nuniform vec4 uSee[ 2 ];\n#endif')
+    .replace('#include <common>', '#include <common>\n#ifdef SEE\nvarying vec3 vSee;\nuniform vec4 uSee[ 2 ];\nuniform float uClose;\n#endif')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       #ifdef SEE
       {
@@ -50,7 +53,7 @@ export function seeShader(s: { uniforms: Record<string, THREE.IUniform>; vertexS
           // A hole like a cone: small at the camera, and as large as the bee at the bee.
           hole = max( hole, ( 1.0 - smoothstep( far - 1.7, far - 0.9, on ) ) * step( 0.0, on ) * ( 1.0 - smoothstep( 0.65, 1.0, off / ( q.w * ( 0.35 + 0.65 * on / far ) + 1e-3 ) ) ) * ( k == 0 ? 1.0 : step( 1.4, length( vSee - uSee[ 0 ].xyz ) ) ) );
         }
-        float close = 1.0 - smoothstep( 0.45, 1.25, length( vSee ) );
+        float close = 1.0 - smoothstep( uClose * 0.4, uClose, length( vSee ) );
         float dots = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
         if ( max( hole, close ) > dots * 0.98 + 0.01 ) discard;
       }
