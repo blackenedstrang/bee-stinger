@@ -82,6 +82,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   let off = false, batFrom = 0, batSkip = 0, real = 30, lastTick = performance.now();
   // The planner for the caves of the story. The endless caves have closed gates, so there the robot follows the route and hunts.
   const mind = new Mind(route, (m) => { if (o.log) console.log(`    ${Math.round((last?.now ?? 0) / 1000)}s ${Math.round(last?.bee.x ?? 0)},${Math.round(last?.bee.y ?? 0)} ${m}`); });
+  const noWay = new Map<string, number>();
   const limit = o.limitMs ?? 600_000;
   try {
     for (let tick = 0; ; tick++) {
@@ -124,7 +125,14 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         }
       };
       const hunt = (q: State['enemies'][number]) => { go(beside(q, s as View, rock, world)); stingNear(); };
-      const canReach = (q: P) => wayTo(grid, s, beside(q as State['enemies'][number], s as View, rock, world)) !== null;
+      // A search through the whole level takes time, so the robot remembers for a moment which enemies it cannot reach.
+      const canReach = (q: P) => {
+        const key = `${Math.floor(q.x / 64)},${Math.floor(q.y / 64)}`;
+        if ((noWay.get(key) ?? 0) > s.now) return false;
+        const ok = wayTo(grid, s, beside(q as State['enemies'][number], s as View, rock, world)) !== null;
+        if (!ok) noWay.set(key, s.now + 1200);
+        return ok;
+      };
 
       if (s.beeGone || s.frozen) { /* a scene plays */ }
       else if (plan) {
@@ -179,10 +187,11 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         if (post) { go({ x: post.x, y: post.y - 60 }); return true; }
         const flower = b.honey < 80 ? (s!.flowers as (P & { full: boolean; arena: boolean })[]).filter((f) => f.full && !f.arena && far(f) < 420 && !shutBetween(f)).sort((p, q) => far(p) - far(q))[0] : undefined;
         if (flower && wayTo(grid, s!, { x: flower.x, y: flower.y - 8 })) { go({ x: flower.x, y: flower.y - 8 }); stingNear(); return true; }
-        const prey = must.slice().sort((p: P, q: P) => p.x - q.x).filter(canReach)[0];
-        if (prey) { hunt(prey); bestAt = s!.now; return true; }
+        const prey = must.slice().sort((p: P, q: P) => p.x - q.x).find(canReach);
         const lever = (s!.switches as (P & { kind: string; on: boolean })[]).filter((k) => k.kind === 'lever' && !k.on).sort((p, q) => far(p) - far(q))[0];
-        if (lever && wayTo(grid, s!, lever)) { go(lever); return true; }
+        // A lever can free locked enemies, so it comes before the enemies behind it.
+        if (lever && (!prey || lever.x < prey.x) && wayTo(grid, s!, lever)) { go(lever); return true; }
+        if (prey) { hunt(prey); bestAt = s!.now; return true; }
         return false;
       }
       /** Endless caves: each bear-bat must be beaten. The bee cannot fly to it, so it stands and stings when the bear-bat comes down. */
@@ -299,7 +308,6 @@ function wayTo(grid: string[], s: State, t: P): P | null {
   const T = 64, b = s.bee as P, W = grid[0]!.length;
   const cell = (p: P): [number, number] => [Math.floor(p.x / T), Math.min(11, Math.max(0, Math.floor(p.y / T)))];
   const [sc, sr] = cell(b), [tc, tr] = cell(t);
-  if (Math.abs(sc - tc) > 45) return t;
   const shut = new Set((s.doors as { x: number; open: boolean; top: number; rows: number }[]).filter((d) => !d.open).flatMap((d) => Array.from({ length: d.rows }, (_, k) => `${Math.floor(d.x / T)},${d.top + k}`)));
   const boxes = new Set((s.crates as P[]).map((c) => cell(c).join(',')));
   const free = (c: number, r: number) => c >= 0 && c < W && r >= 0 && r < 12 && !'#=^'.includes(grid[r]![c]!) && !shut.has(`${c},${r}`) && (!boxes.has(`${c},${r}`) || (c === tc && r === tr));
@@ -321,7 +329,7 @@ function wayTo(grid: string[], s: State, t: P): P | null {
     if (c === tc && r === tr) { end = `${c},${r}`; break; }
     for (const [dc, dr] of [[1, 0], [-1, 0], [0, -1], [0, 1]] as const) {
       const k = `${c + dc},${r + dr}`;
-      if (!from.has(k) && (free(c + dc, r + dr) || (c + dc === tc && r + dr === tr)) && Math.abs(c + dc - sc) < 50) { from.set(k, `${c},${r}`); queue.push([c + dc, r + dr]); }
+      if (!from.has(k) && (free(c + dc, r + dr) || (c + dc === tc && r + dr === tr))) { from.set(k, `${c},${r}`); queue.push([c + dc, r + dr]); }
     }
   }
   if (!end) return null;
