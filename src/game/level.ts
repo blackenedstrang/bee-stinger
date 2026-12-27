@@ -189,7 +189,10 @@ export class Level implements World {
       else if (bb.touching.left && crate.body.touching.right) crate.push = -1;
     });
     this.dark = scene.add.image(0, 0, 'dark').setDepth(50).setVisible(false);
-    if (run.boss === 'king') this.kingBee = picture(scene, this.arena!.x1 - 520, this.arena!.floor - 44, 'beeking', 9);
+    // The scene starts when the bee is at the door, so the bee king stands near it. Farther away he is not on the screen of an iPad.
+    if (run.boss === 'king' && !run.endless) this.kingBee = picture(scene, this.arena!.x0 + 390, this.arena!.floor - 44, 'beeking', 9);
+    // The endless mode has no story.
+    this.introDone = !!run.endless;
     if (this.sleeper) audio.music(null); else audio.music(PLACE_TRACK[map.spans[0]!.chunk.place]);
     this.render(0);
   }
@@ -257,7 +260,7 @@ export class Level implements World {
     this.arena = { x0: door.x + TILE, x1: this.map.width, top: top * TILE, floor: (r + 1) * TILE };
     this.boss = new Boss(this, this.run.boss!, q.x, q.y, this.arena);
     this.walkers.add(this.boss.zone);
-    if (this.run.boss === 'king') this.boss.img.setVisible(false);
+    if (this.run.boss === 'king' && !this.run.endless) this.boss.img.setVisible(false);
   }
   private addShot(kind: Shot['kind'], key: string, x: number, y: number, vx: number, vy: number, g: number, r: number, life: number): void {
     this.shots.push({ kind, img: picture(this.scene, x, y, key, 14), x, y, vx, vy, g, r, die: this.now + life });
@@ -289,6 +292,8 @@ export class Level implements World {
     // While the bee pushes a box, it keeps the speed of the box. If not, it stops at each contact.
     for (const c of this.crates) if (c.vx !== 0 && Math.abs(bee.vx) < Math.abs(c.vx) + 25) bee.vx = c.vx * 1.2;
     this.before = { sting: pad.sting, sticky: pad.sticky, up: pad.up };
+    // A stuck bear-bat can fall into a hole. It must come back, because the gate waits for it.
+    for (const q of this.enemies) if (q.y > this.map.height + 120) q.goHome();
     for (const q of this.enemies) if (Math.abs(q.x - bee.x) < 1500) q.step(dt); else { q.vx = 0; if (q.kind !== 'bear') q.vy = 0; }
     this.boss?.step(dt);
     this.stepShots(dt);
@@ -697,12 +702,13 @@ export class Level implements World {
     const b = this.bee;
     return {
       n: this.run.n, now: this.now, ended: this.ended, frozen: this.frozen, beeGone: this.beeGone, fighting: this.fighting, opened: this.opened, falls: this.falls, score: this.score,
-      bee: { x: b.x, y: b.y, vx: b.vx, vy: b.vy, grounded: b.grounded, facing: b.facing, hearts: b.hearts.now, honey: b.honey.amount, armed: b.armed, safe: b.hearts.isSafe(this.now) },
-      canFly: this.placeAt(b.x) !== 'cave', dark: this.darkUntil > this.now,
+      bee: { x: b.x, y: b.y, vx: b.vx, vy: b.vy, grounded: b.grounded, facing: b.facing, hearts: b.hearts.now, honey: b.honey.amount, armed: b.armed, safe: b.hearts.isSafe(this.now), safeLeft: b.hearts.safeLeft(this.now), hurtLeft: Math.max(0, b.hurtUntil - this.now) },
+      canFly: this.placeAt(b.x) !== 'cave', place: this.placeAt(b.x), dark: this.darkUntil > this.now,
       flowers: this.flowers.map((f) => ({ x: f.x, y: f.y, full: f.full, arena: f.arena })), flowerCount: this.flowerCount, flowerTotal: this.flowerTotal,
-      enemies: this.enemies.map((q) => ({ kind: q.kind, x: q.x, y: q.y, state: q.state, stuck: q.stuck, helper: q.helper, chunk: q.chunk })),
-      boss: this.boss ? { kind: this.boss.kind, x: this.boss.x, y: this.boss.y, lives: this.boss.lives, state: this.boss.state, attack: this.boss.attack, safe: this.boss.safe, stuck: this.boss.stuck } : null,
-      arena: this.arena, shots: this.shots.map((s) => ({ kind: s.kind, x: s.x, y: s.y, vx: s.vx, vy: s.vy })),
+      enemies: this.enemies.map((q) => ({ kind: q.kind, x: q.x, y: q.y, vx: q.vx, vy: q.vy, state: q.state, left: q.left, stuck: q.stuck, helper: q.helper, chunk: q.chunk })),
+      boss: this.boss ? { kind: this.boss.kind, x: this.boss.x, y: this.boss.y, vx: this.boss.vx, vy: this.boss.vy, left: this.boss.left, grounded: this.boss.grounded, lives: this.boss.lives, state: this.boss.state, attack: this.boss.attack, safe: this.boss.safe, stuck: this.boss.stuck } : null,
+      arena: this.arena, shots: this.shots.map((s) => ({ kind: s.kind, x: s.x, y: s.y, vx: s.vx, vy: s.vy, g: s.g, r: s.r })),
+      posts: this.posts.map((p) => ({ x: p.x, y: p.y, on: p.on })), warn: this.diff.warn, speed: this.diff.speed,
       spikes: this.spikes.map((k) => ({ x: k.x, y: k.y })),
       crates: this.crates.map((c) => ({ x: c.x, y: c.y, chunk: c.chunk })),
       platforms: this.platforms.map((p) => ({ x: p.body.x, y: p.body.y, w: p.spot.w, on: p.on, vx: p.body.velocity.x, vy: p.body.velocity.y })),

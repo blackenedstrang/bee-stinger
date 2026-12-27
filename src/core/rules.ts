@@ -37,6 +37,7 @@ export class Hearts {
   }
   protect(time: number, ms: number): void { this.safeUntil = Math.max(this.safeUntil, time + ms); }
   isSafe(time: number): boolean { return time < this.safeUntil; }
+  safeLeft(time: number): number { return Math.max(0, this.safeUntil - time); }
   refill(): void { this.now = TUNING.bee.maxHearts; }
   get dead(): boolean { return this.now <= 0; }
 }

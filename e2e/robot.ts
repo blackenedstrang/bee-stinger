@@ -1,4 +1,5 @@
 import type { CDPSession, Page } from '@playwright/test';
+import { Rock, beside, canSting, shotHits, steer, type View } from './pilot';
 
 /**
  * A robot that plays the game with real touches: one thumb on the stick, the other on the buttons.
@@ -10,7 +11,7 @@ type State = NonNullable<Awaited<ReturnType<typeof read>>>;
 interface Way extends P { do?: string; ms?: number; chunk: number; place: string }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const read = (page: Page) => page.evaluate(() => (window as any).__bee.state() as any);
+const read = (page: Page, speed?: number) => page.evaluate((v) => { const g = (window as any).__bee; if (v) g.speed(v); return g.state() as any; }, speed);
 
 export class Touches {
   private cdp!: CDPSession;
@@ -42,16 +43,19 @@ export class Touches {
     const key = JSON.stringify(all);
     if (key === this.last) return;
     this.last = key;
-    const say = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: T[]) => this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    // The browser keeps the order, so the robot waits only once, at the end.
+    const sent: Promise<unknown>[] = [];
+    const say = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: T[]) => { sent.push(this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints })); };
     const ids = new Set(all.map((p) => p.id));
-    if ([...this.down].some((id) => !ids.has(id))) { await say('touchEnd', []); this.down.clear(); }
-    if (!all.length) return;
+    if ([...this.down].some((id) => !ids.has(id))) { say('touchEnd', []); this.down.clear(); }
+    if (!all.length) { await Promise.all(sent); return; }
     // A thumb lands in the middle of the stick and then slides.
-    if (stick && !this.down.has(1)) { await say('touchStart', [{ id: 1, x: Math.round(at.x), y: Math.round(at.y) }, ...buttons.filter((p) => this.down.has(p.id))]); this.down.add(1); }
+    if (stick && !this.down.has(1)) { say('touchStart', [{ id: 1, x: Math.round(at.x), y: Math.round(at.y) }, ...buttons.filter((p) => this.down.has(p.id))]); this.down.add(1); }
     const fresh = all.some((p) => !this.down.has(p.id));
-    await say(fresh ? 'touchStart' : 'touchMove', all);
-    if (fresh && stick) await say('touchMove', all);
+    say(fresh ? 'touchStart' : 'touchMove', all);
+    if (fresh && stick) say('touchMove', all);
     this.down = ids;
+    await Promise.all(sent);
   }
   async close(): Promise<void> { await this.send({ x: 0, y: 0, up: false, sting: false, sticky: false }); await this.cdp.detach(); }
 }
@@ -71,11 +75,17 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
   if (o.speed) await page.evaluate((v) => (window as any).__bee.speed(v), o.speed);
   const touch = await Touches.on(page);
   let i = 0, best = 0, bestAt = 0, deaths = 0, wasGone = false, jumpFrom = 0, waitFrom = 0, tap = 0, stickyAt = 0, boxAt = 0, pushOf = -1, pushDir = 1, foeFrom = 0, foeSkip = 0, foesLeft = 0;
-  let last: State | null = null;
+  let last: State | null = null, hearts = 3, sayAt = 0;
+  const prof = [0, 0, 0];
+  let off = false, real = 30, lastTick = performance.now();
   const limit = o.limitMs ?? 600_000;
   try {
     for (let tick = 0; ; tick++) {
-      const s = (await read(page)) as State | null;
+      const t0 = performance.now();
+      // On a busy computer the robot thinks slowly. Then the game runs slower too, so that the robot looks at it at least every 45 ms of game time.
+      if (o.speed) { real += (Math.min(400, t0 - lastTick) - real) * 0.1; lastTick = t0; }
+      const s = (await read(page, o.speed ? clamp(45 / real, 0.25, o.speed) : undefined)) as State | null;
+      const t1 = performance.now();
       if (!s || s.ended) break;
       last = s;
       const b = s.bee as State['bee'];
@@ -83,17 +93,33 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       if (s.beeGone && b.hearts <= 0 && !wasGone) { deaths++; if (o.log) console.log(`  died at ${Math.round(b.x)},${Math.round(b.y)} waypoint ${i} fighting ${s.fighting}`); }
       if (wasGone && !s.beeGone) { best = 0; i = relocate(route, s, i); bestAt = s.now; }
       wasGone = s.beeGone;
+      if (o.log && s.bee.hearts < hearts) console.log(`  ${Math.round(s.now / 1000)}s hit: ${s.bee.hearts} hearts at ${Math.round(b.x)},${Math.round(b.y)}`, JSON.stringify((s.enemies as State['enemies']).filter((q: P) => Math.hypot(q.x - b.x, q.y - b.y) < 250).map((q: { kind: string; state: string } & P) => `${q.kind} ${q.state} ${Math.round(q.x - b.x)},${Math.round(q.y - b.y)}`)), s.fighting && s.boss ? `boss ${s.boss.lives} ${s.boss.state} ${s.boss.attack} ${Math.round(s.boss.x - b.x)},${Math.round(s.boss.y - b.y)}` : '', JSON.stringify((s.shots as State['shots']).filter((q: P & { kind: string }) => q.kind === 'log')));
+      hearts = s.bee.hearts;
+      if (o.log && s.now > sayAt) { sayAt = s.now + 20_000; console.log(`  ${Math.round(s.now / 1000)}s chunk ${s.chunk} at ${Math.round(b.x)},${Math.round(b.y)} hearts ${b.hearts} honey ${b.honey} enemies ${s.enemies.length} waypoint ${i} tick ${tick}${s.fighting && s.boss ? ` boss ${s.boss.lives}` : ''}`); }
       await o.onTick?.(s, i);
       const w: Want = { x: 0, y: 0, up: false, sting: false, sticky: false };
       const press = (hold: number) => (tap === 0 ? ((tap = hold), true) : false);
       const go = (aim: P, slow = 60) => {
-        const t = s.canFly ? wayTo(grid, s, aim) : aim;
-        w.x = clamp((t.x - b.x) / slow, -1, 1);
-        if (Math.abs(t.x - b.x) < 10) w.x = 0;
-        if (s.canFly) { w.up = t.y < b.y - 14 || (b.vy > 40 && t.y < b.y + 6); if (t.y > b.y + 90) w.y = 1; }
+        if (s.canFly) { fly(wayTo(grid, s, aim) ?? aim); return; }
+        w.x = clamp((aim.x - b.x) / slow, -1, 1);
+        if (Math.abs(aim.x - b.x) < 10) w.x = 0;
       };
+      const rock = new Rock(grid, s as View), world = s.place === 'moon' ? 'moon' as const : 'other' as const;
+      let risk = 0;
+      const fly = (aim: P, off = false) => { const m = steer(s as View, rock, aim, world, { off }); w.x = m.x; w.y = m.y; w.up = m.up; risk = m.risk; };
+      /** Stings each enemy that is near enough. */
+      const stingNear = () => {
+        for (const q of s.enemies as State['enemies']) {
+          const c = canSting(q, s as View);
+          if (c === 2) { press(3); return; }
+          if (c === 1) { w.x = q.x > b.x ? 0.4 : -0.4; return; }
+        }
+      };
+      const hunt = (q: State['enemies'][number]) => { go(beside(q, s as View, rock, world)); stingNear(); };
+      const canReach = (q: P) => wayTo(grid, s, beside(q as State['enemies'][number], s as View, rock, world)) !== null;
 
       if (s.beeGone || s.frozen) { /* a scene plays */ }
+      else if (s.fighting && s.boss && s.canFly) fightInTheAir();
       else if (s.fighting && s.boss) fight(s, w, go, press, stickyAt, (t) => { stickyAt = t; });
       else {
         const t = route[Math.min(i, route.length - 1)]!;
@@ -103,7 +129,9 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
         // A bear behind a wall: after some time the robot goes on with its way.
         if (!foe || s.enemies.length !== foesLeft) { foeFrom = s.now; foesLeft = s.enemies.length; }
         if (s.now - foeFrom > 5500) { foeSkip = s.now + 4000; foeFrom = s.now + 4000; }
-        if (foe && s.now > foeSkip && (s.canFly || (Math.abs(foe.y - b.y) < 90 && b.grounded))) {
+        if (s.canFly && flyAndFight(foe)) { off = true; bestAt = s.now; }
+        else if (s.canFly && off) { off = false; best = 0; i = relocate(route, s, 1e9); }
+        else if (foe && s.now > foeSkip && (s.canFly || (Math.abs(foe.y - b.y) < 90 && b.grounded))) {
           attack(s, foe, w, go, press);
         } else if ((gate && (gate.kind === 'gate' || s.n === 8)) || (atEnd && s.n === 8)) {
           const prey = (s.enemies as State['enemies']).filter((q: { x: number }) => !gate || q.x < gate.x + 2000).sort((p: P, q: P) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0];
@@ -115,6 +143,46 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
           if (f && s.canFly) go({ x: f.x, y: f.y - 8 }); else if (f) { i = nearest(route, f, 0); follow(); }
         } else if (atEnd) go(s.exit ?? { x: b.x + 200, y: b.y });
         else follow();
+      }
+
+      /** Air levels: first the enemies that keep a gate closed, then honey and flags on the way. */
+      function flyAndFight(foe: State['enemies'][number] | undefined): boolean {
+        const all = s!.enemies as State['enemies'];
+        const shut = (s!.doors as State['doors']).filter((d: { kind: string; open: boolean }) => d.kind === 'gate' && !d.open).sort((p: P, q: P) => p.x - q.x)[0];
+        const must = s!.n === 8 ? all : s!.n === 0 && shut ? all.filter((q: { chunk: number }) => q.chunk < shut.chunk) : [];
+        const far = (q: P) => Math.hypot(q.x - b.x, q.y - b.y);
+        const near = foe && s!.now > foeSkip && canReach(foe) ? foe : undefined;
+        if (near) { hunt(near); return true; }
+        if (s!.n === 8 && !must.length) { go({ x: (s!.doors as State['doors']).find((d: { kind: string }) => d.kind === 'bossdoor').x + 260, y: 440 }); return true; }
+        if (!must.length) return false;
+        const post = (s!.posts as (P & { on: boolean })[]).find((p) => !p.on && Math.abs(p.x - b.x) < 600 && !shutBetween(p));
+        if (post) { go({ x: post.x, y: post.y - 60 }); return true; }
+        const flower = b.honey < 80 ? (s!.flowers as (P & { full: boolean; arena: boolean })[]).filter((f) => f.full && !f.arena && far(f) < 420 && !shutBetween(f)).sort((p, q) => far(p) - far(q))[0] : undefined;
+        if (flower && wayTo(grid, s!, { x: flower.x, y: flower.y - 8 })) { go({ x: flower.x, y: flower.y - 8 }); stingNear(); return true; }
+        const prey = must.slice().sort((p: P, q: P) => p.x - q.x).filter(canReach)[0];
+        if (prey) { hunt(prey); bestAt = s!.now; return true; }
+        const lever = (s!.switches as (P & { kind: string; on: boolean })[]).filter((k) => k.kind === 'lever' && !k.on).sort((p, q) => far(p) - far(q))[0];
+        if (lever && wayTo(grid, s!, lever)) { go(lever); return true; }
+        return false;
+      }
+      function shutBetween(p: P): boolean { return (s!.doors as State['doors']).some((d: { open: boolean; x: number }) => !d.open && (d.x - b.x) * (d.x - p.x) < 0); }
+
+      /** A boss in the air: stay to the side at its height, shoot when the sting will hit, and take honey when it runs out. */
+      function fightInTheAir(): void {
+        const q = s!.boss!, a = s!.arena!, dx = q.x - b.x, dir = Math.sign(dx) || 1, v = s as View;
+        const helper = (s!.enemies as State['enemies']).slice().sort((p: P, k: P) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(k.x - b.x, k.y - b.y))[0];
+        const room = (side: number) => (side < 0 ? q.x - a.x0 : a.x1 - q.x);
+        const side = room(-dir) > 400 ? -dir : room(dir) > 400 ? dir : room(-dir) > room(dir) ? -dir : dir;
+        const y = clamp(q.y - 10, a.top + 80, a.floor - 90);
+        const flower = b.honey < 5 ? arenaFlower(s!) : b.honey < 40 ? arenaFlower(s!, 320) : undefined;
+        if (flower) fly({ x: flower.x, y: flower.y - 12 }, true);
+        else if (helper && Math.hypot(helper.x - b.x, helper.y - b.y) < 330 && b.honey < 5) fly(beside(helper, v, rock, world), true);
+        else fly({ x: clamp(q.x + side * 330, a.x0 + 50, a.x1 - 50), y }, true);
+        if (b.honey < 5) { stingNear(); return; }
+        const near = helper && Math.hypot(helper.x - b.x, helper.y - b.y) < 260 && Math.abs(helper.y - b.y) < Math.abs(helper.x - b.x) * 0.5 + 20 ? helper : undefined;
+        if (near) { if (Math.sign(near.x - b.x) === b.facing) press(3); else if (!risk) w.x = 0.4 * Math.sign(near.x - b.x); return; }
+        if (q.safe) return;
+        if (b.facing !== dir) { if (!risk && Math.abs(dx) > 150) w.x = 0.4 * dir; } else if (shotHits(v, world)) press(3);
       }
 
       function follow(): void {
@@ -185,9 +253,12 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
 
       if (tap > 0) { w.sting = tap === 2 || tap === 3; if (tap === 12) w.sticky = true; tap = tap === 2 ? 1 : tap === 3 ? 2 : tap === 12 ? 11 : tap === 11 ? 1 : 0; }
       if (i > best || s.fighting) { best = Math.max(best, i); bestAt = s.now; }
-      if (s.now - bestAt > 9000 && !s.fighting && !s.beeGone) { bestAt = s.now - 4000; best = 0; i = relocate(route, s, i); if (o.log) console.log(`  stuck? waypoint ${i}`, Math.round(b.x), Math.round(b.y), JSON.stringify(route[i])); }
+      if (s.now - bestAt > 9000 && !s.fighting && !s.beeGone) { bestAt = s.now - 4000; best = 0; const was = i; i = relocate(route, s, i); if (o.log) console.log(`  stuck? waypoint ${was} -> ${i}`, Math.round(b.x), Math.round(b.y), JSON.stringify(route[i])); }
+      const t2 = performance.now();
       await touch.send(w);
-      await page.waitForTimeout(8);
+      prof[0]! += t1 - t0; prof[1]! += t2 - t1; prof[2]! += performance.now() - t2;
+      if (o.log && tick % 1000 === 999) { console.log('prof read think send', prof.map((k) => (k / 1000).toFixed(1)).join(' ')); prof.fill(0); }
+      if (!s.canFly || s.frozen || s.beeGone) await page.waitForTimeout(8);
     }
   } finally {
     await touch.close();
@@ -196,7 +267,7 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
 }
 
 /** The next point on the way through the air to a goal. A search over the map, one cell at a time. */
-function wayTo(grid: string[], s: State, t: P): P {
+function wayTo(grid: string[], s: State, t: P): P | null {
   const T = 64, b = s.bee as P, W = grid[0]!.length;
   const cell = (p: P): [number, number] => [Math.floor(p.x / T), Math.min(11, Math.max(0, Math.floor(p.y / T)))];
   const [sc, sr] = cell(b), [tc, tr] = cell(t);
@@ -225,7 +296,7 @@ function wayTo(grid: string[], s: State, t: P): P {
       if (!from.has(k) && (free(c + dc, r + dr) || (c + dc === tc && r + dr === tr)) && Math.abs(c + dc - sc) < 50) { from.set(k, `${c},${r}`); queue.push([c + dc, r + dr]); }
     }
   }
-  if (!end) return t;
+  if (!end) return null;
   const path: P[] = [];
   for (let k = end; k; k = from.get(k)!) { const [c, r] = k.split(',').map(Number) as [number, number]; path.unshift({ x: c * T + 32, y: r * T + 32 }); }
   let best = path[1] ?? t;

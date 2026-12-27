@@ -33,6 +33,8 @@ export abstract class Enemy extends Actor {
     audio.sfx('splat');
   }
   protected set(state: string, ms: number): void { this.state = state; this.until = this.world.now + ms; }
+  /** Time in ms until the state ends. */
+  get left(): number { return Math.max(0, this.until - this.world.now); }
   protected get over(): boolean { return this.world.now >= this.until; }
   /** Goes back to where it started, for example after the bee lost all hearts. */
   goHome(): void { this.place(this.home.x, this.home.y); this.stuckUntil = 0; this.state = 'idle'; this.until = 0; }
