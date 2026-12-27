@@ -166,11 +166,14 @@ export async function playLevel(page: Page, o: PlayOptions = {}): Promise<PlayRe
       function flyAndFight(foe: State['enemies'][number] | undefined): boolean {
         const all = s!.enemies as State['enemies'];
         const shut = (s!.doors as State['doors']).filter((d: { kind: string; open: boolean }) => d.kind === 'gate' && !d.open).sort((p: P, q: P) => p.x - q.x)[0];
-        const must = s!.n === 8 ? all : s!.n === 0 && shut ? all.filter((q: { chunk: number }) => q.chunk < shut.chunk && route.find((r) => r.chunk === q.chunk)?.place !== 'cave') : [];
+        // The siren: both gates stay closed until the last bear between them is beaten.
+        const siren = s!.sleeper?.state === 'fight' && !!shut;
+        const must = s!.n === 8 ? all : siren ? all.filter((q: { chunk: number }) => q.chunk === shut!.chunk) : s!.n === 0 && shut ? all.filter((q: { chunk: number }) => q.chunk < shut.chunk && route.find((r) => r.chunk === q.chunk)?.place !== 'cave') : [];
         const far = (q: P) => Math.hypot(q.x - b.x, q.y - b.y);
         const near = foe && s!.now > foeSkip && canReach(foe) ? foe : undefined;
         if (near) { hunt(near); return true; }
         if (s!.n === 8 && !must.length) { go({ x: (s!.doors as State['doors']).find((d: { kind: string }) => d.kind === 'bossdoor').x + 260, y: 440 }); return true; }
+        if (siren && !must.length) { go({ x: s!.sleeper.x, y: 420 }); return true; }
         if (!must.length) return false;
         const post = (s!.posts as (P & { on: boolean })[]).find((p) => !p.on && Math.abs(p.x - b.x) < 600 && !shutBetween(p));
         if (post) { go({ x: post.x, y: post.y - 60 }); return true; }
