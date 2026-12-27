@@ -1,3 +1,4 @@
+import { keepFresh } from './update';
 import { audio } from './audio';
 import { LINES } from './audio/lines';
 import { buildLap, endlessScale, seeded } from './core/endless';
@@ -54,12 +55,14 @@ async function main(): Promise<void> {
     endlessScore: (score) => { ui.banner(store.endlessScore(score) ? `New record: ${score}!` : `Score: ${score}`); },
   });
 
+  let fresh: ReturnType<typeof keepFresh> | null = null;
   function toMap(): void {
     playing = false;
     current = null;
     game.stop();
     ui.showMap();
     audio.music('title');
+    fresh?.check();
   }
   async function playLevel(n: number): Promise<void> {
     if (n === 1 && store.data.finished === 0) { audio.music('title'); await ui.story(STORY.intro!); }
@@ -116,7 +119,7 @@ async function main(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) keepScore(); if (document.hidden && playing && !game.level?.paused) { ui.releaseControls(); setPaused(true); ui.showPause(); } });
   void navigator.storage?.persist?.().catch(() => false);
-  if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+  if ('serviceWorker' in navigator && import.meta.env.PROD) fresh = keepFresh(`${import.meta.env.BASE_URL}sw.js`, () => playing || !!document.querySelector('.story'));
 
   // The page with "?test" gives the test robot a view of the game. It changes nothing for a player.
   if (query.has('test')) {

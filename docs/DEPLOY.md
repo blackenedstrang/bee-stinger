@@ -1,38 +1,39 @@
 # Put Bee Stinger on the internet
 
-The game is a set of static files, so Cloudflare Pages can host it for free. No server and no database are necessary. There are two ways. The first way publishes each new version by itself after a `git push`. The second way needs no connection to GitHub: you build the game on your computer and upload the folder.
+The game is a set of static files, so Cloudflare can host it for free. No server and no database are necessary. Cloudflare has two services for this, Workers and Pages. This guide uses Workers, because Cloudflare recommends it for new projects that connect to a Git repository. The file `wrangler.jsonc` holds the configuration for it.
 
-## Way 1: connect the GitHub repository
+After the setup, each push to `main` puts a new version online.
+
+## Set it up one time
 
 1. Push the repository to GitHub.
-2. Open <https://dash.cloudflare.com> and sign in.
+2. Open <https://dash.cloudflare.com> and sign in, or make a free account.
 3. Open **Workers & Pages** and select **Create application**.
-4. Cloudflare shows Workers first. At the bottom of the page, select the link to Cloudflare Pages (**Get started** or **Continue to Pages**), and then **Import an existing Git repository**.
-5. Select GitHub, give Cloudflare access to the `bee-stinger` repository only, select it, and select **Begin setup**. If the next form has no field **Build output directory**, you are in the form for Workers. Go back to step 3.
-6. Fill in the build form:
+4. Select **GitHub**. Give Cloudflare access to the `bee-stinger` repository only, and select the repository.
+5. Fill in the form. If a field does not show, look for it later in **Settings > Build** of the Worker.
 
    | Field | Value |
    |---|---|
-   | Project name | a name that is hard to guess, for example `bee-stinger-` and some letters |
-   | Production branch | `main` |
-   | Framework preset | None |
+   | Name | `bee-stinger` |
+   | Git branch | `main` |
    | Build command | `npm run build` |
-   | Build output directory | `dist` |
+   | Deploy command | `npx wrangler deploy` |
+   | Root directory | leave it empty |
 
-7. Add the environment variable `NODE_VERSION` with the value `26`, because the build tools need a new version of Node.
-8. Add the environment variable `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` with the value `1`. The tests do not run on Cloudflare, so the build does not need the test browsers.
-9. Select **Save and Deploy**. After the build, the page shows the address `https://<project name>.pages.dev`.
+   The name must be the same as `name` in `wrangler.jsonc`. If it is different, the build fails.
+6. Select **Save and Deploy**, and wait until the build ends.
+7. Open the address of the Worker. It looks like `https://bee-stinger.<your subdomain>.workers.dev`.
 
-Each push to `main` now makes a new version. A push to another branch makes a preview with its own address.
+## Put out a new version
 
-## Way 2: upload the folder
+Push to `main`. Cloudflare builds the game and puts it online. You can follow the build on the page of the Worker in the dashboard. If a build fails, the old version stays online.
 
-1. Install Node 26 from <https://nodejs.org>, and open a terminal in your copy of this repository. Run `npm ci` and `npm run build`. The game is then in the `dist` folder.
-2. In **Workers & Pages**, select **Create application**, then **Get started** (the Pages link at the bottom), and then **Drag and drop your files**.
-3. Enter a project name and drag the `dist` folder onto the page.
-4. Select **Deploy site**. If **Save and Deploy** shows after the upload, select it.
+You do not have to clear a cache:
 
-For a new version, open the project, select **Create a new deployment**, select **Production**, drag the new `dist` folder, and select **Save and Deploy**. A project that starts with an upload cannot change to Git later. You must then make a new project.
+- Cloudflare and the browser ask for the newest page at each visit. Files with a long storage time get a new name when their content changes. The rules are in `public/_headers`.
+- The iPad stores the whole game for play without the internet. The game looks for a new version when it starts, when it comes back to the front, and every 20 minutes. It then loads itself again, but only on the title page or on the map, never in the middle of a level. The progress of the player stays.
+
+If the game has its own domain on Cloudflare, do not add Cache Rules for it. They can keep old files.
 
 ## Put the game on the iPad
 
@@ -43,25 +44,23 @@ For a new version, open the project, select **Create a new deployment**, select 
 
 The game in Safari and the game from the Home Screen each keep their own progress. Use the Home Screen icon from the start, so that no progress is lost.
 
-A new version comes in two steps. The first start after an update downloads the new files, and the next start uses them.
-
 ## Who can see the game
 
 Anyone who knows the address can open the game. The file `public/_headers` asks search engines not to list it. The game contains no names or photos, sends nothing to anyone, and stores progress only on the iPad.
 
-If you want to lock the page with a login, use Cloudflare Access. The simple switch locks only the preview addresses, so do all these steps:
+If you want a login in front of the game, use Cloudflare Access:
 
-1. Open the Pages project, select **Settings**, and select **Enable access policy**.
-2. Select **Manage** on the new policy.
-3. Under **Access > Applications**, select the project, and then **Configure**.
-4. Under **Public hostname**, delete the `*` in the **Subdomain** field, and select **Save**. If an error shows, change the application name first.
-5. Go back to **Settings > General** in the Pages project and select **Enable access policy** again. This locks the previews too.
-6. Open the main address in a private window, and make sure that a login page shows.
+1. Open **Workers & Pages** and find the card **Protect all Workers**. This locks every Worker in your account.
+2. Select **Enable Access**, and then **All traffic**.
+3. Under **Authentication policy**, permit only your own email addresses.
+4. Select **Enable Access**, and then **Apply Access**.
+5. Open the address in a private window, and make sure that a login page shows.
 
-The offline start can stop working when that login ends, so test it on the iPad.
+When that login ends on the iPad, the game possibly cannot load new versions until you sign in again. So test it on the iPad.
 
 ## If something does not work
 
-- The build fails with a message about Node: make sure that `NODE_VERSION` is set.
-- The old version still shows: close the game fully, open it, wait some seconds, and open it again.
+- The build fails with a message about the name: make sure that the name of the Worker is the same as `name` in `wrangler.jsonc`.
+- The build fails with a message about Node: open **Settings > Build** of the Worker, and add the build variable `NODE_VERSION` with the value `26`.
+- The old version still shows: make sure that the build ended and that the iPad is on Wi-Fi. Then open the game, wait some seconds on the title page, and it loads the new version.
 - There is no sound: raise the volume and touch the screen once. Safari permits sound only after the first touch.

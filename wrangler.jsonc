@@ -1,0 +1,8 @@
+{
+  // Cloudflare Workers serves the folder "dist" as a static page. No server code is necessary.
+  // The name must be the same as the name of the Worker in the Cloudflare dashboard.
+  "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
+  "name": "bee-stinger",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
