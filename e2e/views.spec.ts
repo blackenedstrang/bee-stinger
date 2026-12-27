@@ -136,6 +136,21 @@ test('the mouse of a PC: catch, turn, sting, honey, wheel, V, and Esc', async ({
   await page.context().close();
 });
 
+test('while the player types a name, the letter V and a click do nothing else', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ baseURL, viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+  const page = await ctx.newPage();
+  await openGame(page, save(), null);
+  await page.getByTestId('play').click();
+  if (await page.getByTestId('mode-normal').isVisible()) await page.getByTestId('mode-normal').click();
+  await page.getByTestId('name-field').click();
+  await page.keyboard.type('Viva');
+  await page.mouse.click(60, 700);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('name-field')).toHaveValue('Viva');
+  expect([await view(page), await locked(page)]).toEqual(['eyes', false]);
+  await ctx.close();
+});
+
 test('without a caught mouse, a click stings and a drag turns the view', async ({ browser, baseURL }) => {
   const page = await pc(browser, baseURL!, true);
   await page.mouse.click(700, 300);
