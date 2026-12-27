@@ -37,7 +37,8 @@ The Safari-engine test needs one extra download: `npx playwright install webkit`
 | `src/art` | All pictures, as SVG text in code |
 | `src/audio` | Sound effects and music, made by code at run time |
 | `src/ui` | Menus, touch controls, story pages (HTML and CSS) |
-| `public/voice` | The voices of the bees. [tools/VOICES.md](tools/VOICES.md) explains how to make them again |
+| `src/audio/buzz.ts` | The buzz language of the bees. The game computes the sound, so there are no voice files |
+| `versions` | Finished versions of the game. Each one stays online under its own address, for example `/v1.0/` |
 | `e2e` | Browser tests and the robot |
 
 [docs/DEPLOY.md](docs/DEPLOY.md) explains how to put the game on Cloudflare Workers and on an iPad. [docs/CREDITS.md](docs/CREDITS.md) lists the software and the voice that the game uses.

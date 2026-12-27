@@ -9,7 +9,28 @@ import { ENDLESS_SPOT, mapSvg, SPOTS } from './mapArt';
 const NAMES = ['Beehive', 'Forest 1', 'Forest 2', 'Forest 3', 'Cave 1', 'Cave 2', 'Cave 3', 'Bear Moon', 'Home'];
 const BOSS_LEVELS = [4, 7, 8, 9];
 
-export function titlePage(onPlay: () => void): HTMLElement {
+/** An old version runs in a folder such as /v1.0/. The newest one runs at the main address. */
+export const isOldVersion = /\/v\d+\.\d+\/$/.test(new URL('.', location.href).pathname);
+
+/** All versions of the game. The player can go back to an old one. */
+export function versionsPage(back: () => void): HTMLElement {
+  const row = (name: string, title: string, href: string | null) => {
+    const e = h(href ? 'a' : 'div', `version ${href ? '' : 'now'}`, h('strong', '', name), h('span', '', title));
+    if (href) (e as HTMLAnchorElement).href = href;
+    e.dataset.testid = `version-${name}`;
+    return e;
+  };
+  return h('section', 'page versions',
+    h('h2', 'ribbon', 'Versions of the game'),
+    h('div', 'version-list',
+      isOldVersion ? row('newest', 'Go to the newest version', '../') : null,
+      row(`v${__VERSION__}`, 'You play this version now', null),
+      ...(isOldVersion ? [] : __OLD_VERSIONS__.map((v) => row(`v${v.version}`, `${v.title} (${v.date})`, `./v${v.version}/`)))),
+    button('big', 'versions-back', back, 'Back'),
+  );
+}
+
+export function titlePage(onPlay: () => void, onVersions: () => void): HTMLElement {
   const name = h('h1', 'name');
   for (const word of ['Bee', 'Stinger']) {
     const w = h('span', 'word', word);
@@ -22,6 +43,7 @@ export function titlePage(onPlay: () => void): HTMLElement {
     h('div', 'hero', pic('logo_bee', 'logo')),
     name,
     button('big play', 'play', onPlay, h('span', 'pulse', h('i', 'triangle'), 'Play')),
+    button('version-chip', 'versions', onVersions, `v${__VERSION__}`),
   );
 }
 

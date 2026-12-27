@@ -8,6 +8,7 @@ import type { Host, LevelResult, Run } from './game/level';
 import { GameHost } from './game/scene';
 import { BOSS_ROOMS, ENDLESS_PIECES, ENDLESS_START, LEVELS } from './levels';
 import { createUi, type StoryPage } from './ui';
+import { readMs } from './ui/logic';
 
 function openStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -47,7 +48,7 @@ async function main(): Promise<void> {
   const host = (finish: (r: LevelResult) => void): Host => ({
     controls: ui.controls,
     hud: (s) => ui.hud(s),
-    say: (line) => { const ms = audio.voice(line); ui.caption(LINES[line] ?? '', Math.max(ms + 500, 2400)); },
+    say: (line) => { const ms = audio.voice(line); ui.caption(LINES[line] ?? '', Math.max(ms + 500, readMs(LINES[line] ?? ''))); },
     tell: (text, ms) => ui.caption(text, ms, true),
     blood: () => store.data.settings.blood,
     won: (honey) => { if (current?.kind === 'level') store.finishLevel(current.n, honey); },

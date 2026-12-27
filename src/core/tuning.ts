@@ -9,13 +9,13 @@ export const VIEW_HEIGHT = 640;
 export const TUNING = {
   bee: {
     maxHearts: 3, // designer
-    walkSpeed: 230,
-    accel: 1500,
+    walkSpeed: 290,
+    accel: 1900,
     drag: 1700,
     gravity: 1150,
     maxFall: 560,
-    riseAccel: 1500,
-    maxRise: 270,
+    riseAccel: 1900,
+    maxRise: 350,
     sinkSpeed: 120,
     diveSpeed: 460,
     jumpSpeed: 560,
@@ -38,8 +38,10 @@ export const TUNING = {
     stickyMs: 5000, // designer
     bossStickyMs: 2000,
     bossStickyImmuneMs: 6000,
-    arenaRefillMs: 8000,
-    exitFlowerRatio: 0.5,
+    arenaRefillMs: 4500,
+    /** A flower gives its honey when the bee comes this near, so there is no need to dive for it. */
+    reach: 120,
+    exitFlowerRatio: 0.3,
   },
   bear: {
     walkSpeed: 75,
@@ -66,20 +68,20 @@ export const TUNING = {
   boss: {
     lives: 5, // designer
     kingLives: 10, // designer
-    helpers: 2,
-    kingHelpers: 3,
-    summonEveryMs: 7500,
-    attackGapMs: 1500,
-    warnMs: 800,
-    touchDamage: 1,
+    helpers: 1,
+    kingHelpers: 2,
+    summonEveryMs: 12000,
+    attackGapMs: 2300,
+    warnMs: 1150,
+    touchDamage: 0.5,
     quakeDamage: 0.5, // designer
     /** After a hit the boss blinks and shots do nothing, so that a fight is more than five quick taps. */
-    hitSafeMs: 1100,
-    chargeSpeed: 430,
+    hitSafeMs: 800,
+    chargeSpeed: 340,
     jumpSpeed: 640,
     kingJumpSpeed: 980,
-    logSpeed: 760,
-    diveSpeed: 420,
+    logSpeed: 560,
+    diveSpeed: 330,
   },
   siren: { bears: 5, atOnce: 2 },
   endless: { bossEvery: 10, maxStep: 8 },

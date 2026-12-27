@@ -5,7 +5,7 @@ import { expect, openGame, test } from './fixtures';
 /** A new version on the server: only the service worker file changes. */
 const FILE = 'dist/sw.js';
 const original = readFileSync(FILE, 'utf8');
-const publish = (n: number) => writeFileSync(FILE, original.replace("const CACHE = 'bee-stinger-", `const CACHE = 'bee-stinger-new${n}-`));
+const publish = (n: number) => writeFileSync(FILE, original.replace("const CACHE = 'bee-stinger@new-", `const CACHE = 'bee-stinger@new-${n}-`));
 test.afterEach(() => writeFileSync(FILE, original));
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -33,7 +33,7 @@ test('a new version loads by itself, but not in the middle of a level', async ({
   await mark();
   publish(2);
   await back();
-  await expect.poll(() => page.evaluate(async () => (await caches.keys()).join()), { timeout: 20_000 }).toMatch(/^bee-stinger-new2-/);
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).join()), { timeout: 20_000 }).toMatch(/^bee-stinger@new-2-/);
   await page.waitForTimeout(1000);
   expect(await isOld()).toBe(true);
   await page.getByTestId('btn-pause').tap();

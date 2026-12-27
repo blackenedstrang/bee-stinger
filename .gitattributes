@@ -2,3 +2,4 @@
 *.wav binary
 *.mp3 binary
 *.png binary
+versions/** -text

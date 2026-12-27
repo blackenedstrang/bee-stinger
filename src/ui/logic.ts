@@ -51,11 +51,16 @@ export const STORY_MAX_MS = 20000;
 export const STORY_AFTER_VOICE_MS = 900;
 
 /**
- * How long a story page stays. It follows the voice, or the reading time when the voice is off.
+ * How long a text needs to be read. The bees only buzz, so the player must have the time to read every text.
+ */
+export const readMs = (text: string): number => 1800 + text.length * 55;
+
+/**
+ * How long a story page stays: until the buzz is over and the text can be read.
  * The time that is left is shared with the pages that follow, so a story never takes more than 20 seconds.
  */
 export function pageMs(voiceMs: number, text: string, leftMs: number, pagesLeft: number): number {
-  const want = voiceMs > 0 ? voiceMs + STORY_AFTER_VOICE_MS : 1800 + text.length * 45;
+  const want = Math.max(voiceMs > 0 ? voiceMs + STORY_AFTER_VOICE_MS : 0, readMs(text));
   const spare = leftMs - (pagesLeft - 1) * 3000;
   return Math.max(0, Math.min(want, Math.max(spare, leftMs / Math.max(1, pagesLeft))));
 }

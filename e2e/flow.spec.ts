@@ -127,8 +127,8 @@ test('after the first visit the game starts and plays without a network', async 
   await page.waitForTimeout(500);
   await page.getByTestId('story').tap();
   await expect.poll(async () => (await state(page))?.n, { timeout: 15_000 }).toBe(1);
-  // The voices come from the store too.
-  expect(await page.evaluate(async () => (await fetch('./voice/intro1.wav')).status)).toBe(200);
+  // The pictures of the icon come from the store too.
+  expect(await page.evaluate(async () => (await fetch('./icons/icon-192.png')).status)).toBe(200);
   await context.setOffline(false);
 });
 
@@ -149,4 +149,24 @@ test('after an endless round the next one starts, and leaving keeps the record',
   await page.getByTestId('quit').tap();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   expect(await page.evaluate(() => (window as any).__bee.store.data.endlessBest)).toBe(7);
+});
+
+test('the version page opens the old game, which works without a network and leads back', async ({ page, context }) => {
+  await openGame(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.getByTestId('versions').tap();
+  await expect(page.getByTestId('version-v1.1')).toBeVisible();
+  await shot(page, 'page-versions');
+  await page.getByTestId('version-v1.0').tap();
+  await page.waitForURL(/\/v1\.0\/$/);
+  await expect(page.getByTestId('play')).toBeVisible({ timeout: 40_000 });
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.includes('/v1.0/'), null, { timeout: 40_000 });
+  await shot(page, 'page-old-version');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId('play')).toBeVisible({ timeout: 40_000 });
+  await page.locator('#newest').tap();
+  await expect(page.getByTestId('versions')).toBeVisible({ timeout: 40_000 });
+  expect((await page.evaluate(() => caches.keys())).length).toBe(2);
+  await context.setOffline(false);
 });

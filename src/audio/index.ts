@@ -1,7 +1,8 @@
-// The sound of the game. All effects and music are made in code; only the bee voices are files.
+// The sound of the game. All effects and music are made in code; the bee voices too (see buzz.ts).
 import { Player } from './music';
 import { renderSfx, SFX_LIMIT, SFX_NO_RESTART } from './sfx';
-import voiceLengths from './voice-lengths.json';
+import { buzzSound } from './buzz';
+import { LINES } from './lines';
 
 export type Sfx = 'jump'|'buzz'|'sting'|'shoot'|'collect'|'hurt'|'stomp'|'crouch'|'splat'|'lick'|'enemyDown'|'siren'|'snore'|'quake'|'warn'|'screech'|'blob'|'bossHit'|'bossDown'|'summon'|'door'|'button'|'lever'|'bell'|'checkpoint'|'exitOpen'|'win'|'lose'|'tap'|'empty'|'dash';
 export type Track = 'title'|'hive'|'forest'|'cave'|'moon'|'boss'|'king'|'ending';
@@ -19,7 +20,6 @@ export interface Audio {
 
 export const MIX = { music: 0.6, sfx: 0.8, voice: 1, duck: 0.3, fade: 0.8 };
 
-const LENGTHS = voiceLengths as Record<string, number>;
 const LOOK_AHEAD = 0.2;
 const TICK_MS = 25;
 
@@ -53,7 +53,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 
 const playing: Playing[] = [];
 
-const buffers = new Map<string, Promise<AudioBuffer | null>>();
+const buffers = new Map<string, AudioBuffer>();
 let voiceSource: AudioBufferSourceNode | null = null;
 let voiceTicket = 0;
 
@@ -117,24 +117,16 @@ function stopEffects(): void {
   playing.splice(0).forEach(stopEffect);
 }
 
-function loadVoice(id: string): Promise<AudioBuffer | null> {
-  let p = buffers.get(id);
-  if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}voice/${id}.wav`)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`voice ${id}: ${r.status}`))))
-      .then((data) => ctx!.decodeAudioData(data))
-      .catch(() => {
-        buffers.delete(id);        // try again the next time
-        return null;
-      });
-    buffers.set(id, p);
+function voiceBuffer(id: string): AudioBuffer {
+  let b = buffers.get(id);
+  if (!b) {
+    const pitch = 0.86 + (([...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 7) * 0.055);
+    const sound = buzzSound(LINES[id]!, ctx!.sampleRate, pitch);
+    b = ctx!.createBuffer(1, sound.length, ctx!.sampleRate);
+    b.copyToChannel(sound, 0);
+    buffers.set(id, b);
   }
-  return p;
-}
-
-/** Loads all lines one after the other, so that they start without a wait. */
-async function preloadVoices(): Promise<void> {
-  for (const id of Object.keys(LENGTHS)) await loadVoice(id);
+  return b;
 }
 
 function stopVoice(): void {
@@ -187,7 +179,6 @@ export const audio: Audio = {
         silent.buffer = c.createBuffer(1, 1, c.sampleRate);
         silent.connect(c.destination);
         silent.start();
-        void preloadVoices();
       }
       resumeAsked = performance.now();
       wake();
@@ -224,23 +215,17 @@ export const audio: Audio = {
   },
 
   voice(lineId) {
-    if (!ctx || !soundOn || !Object.hasOwn(LENGTHS, lineId)) return 0;
+    if (!ctx || !soundOn || !Object.hasOwn(LINES, lineId)) return 0;
     stopVoice();
     const ticket = voiceTicket;
-    const asked = ctx.currentTime;
     ramp(duck.gain, MIX.duck, 0.15);
-    void loadVoice(lineId).then((buffer) => {
-      if (ticket !== voiceTicket || !ctx) return;
-      // A line that arrives very late does not fit the picture any more.
-      if (!buffer || ctx.currentTime - asked > 2) { stopVoice(); return; }
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.connect(voiceBus);
-      src.onended = () => { if (ticket === voiceTicket) stopVoice(); };
-      voiceSource = src;
-      src.start();
-    });
-    return Math.round(LENGTHS[lineId]);
+    const src = ctx.createBufferSource();
+    src.buffer = voiceBuffer(lineId);
+    src.connect(voiceBus);
+    src.onended = () => { if (ticket === voiceTicket) stopVoice(); };
+    voiceSource = src;
+    src.start();
+    return Math.round(src.buffer.duration * 1000);
   },
 
   stopVoice,

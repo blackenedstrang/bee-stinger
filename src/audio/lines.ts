@@ -1,7 +1,5 @@
 /**
- * Text of every voice line. The key is also the file name in public/voice/.
- * tools/make_voices.py reads this file: keep one `id: "text",` per line,
- * and run the script again after a change (see tools/VOICES.md).
+ * Text of every voice line. The speech bubble shows the text, and buzz.ts turns it into buzz language.
  */
 export const LINES: Record<string, string> = {
   intro1: "The honey is all gone! Our pots are empty!",

@@ -412,7 +412,7 @@ export class Level implements World {
     for (const s of this.spikes) if (this.beeTouches(s)) this.hurtBee(T.spikeDamage, s.x, false);
     for (const f of this.flowers) {
       if (!f.full && f.arena && now > f.backAt) { f.full = true; fit(f.img, `flower_full_${f.place}`); }
-      if (f.full && this.beeTouches({ x: f.x, y: f.y - 4, w: 56, h: 62 })) {
+      if (f.full && Math.hypot(b.x - f.x, b.y - f.y) < T.honey.reach) {
         f.full = false;
         f.backAt = now + T.honey.arenaRefillMs;
         fit(f.img, `flower_empty_${f.place}`);

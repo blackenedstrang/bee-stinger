@@ -38,6 +38,9 @@ describe('map and hearts', () => {
 });
 
 describe('pageMs', () => {
+  it('leaves time to read, also when the buzz is short', () => {
+    expect(pageMs(900, 'x'.repeat(50), STORY_MAX_MS, 2)).toBe(4550);
+  });
   it('adds 0.9 seconds after the voice and never passes 20 seconds in total', () => {
     expect(pageMs(2000, '', STORY_MAX_MS, 3)).toBe(2900);
     let left = STORY_MAX_MS;
