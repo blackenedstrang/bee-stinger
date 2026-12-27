@@ -4,6 +4,9 @@ import { TILE, VIEW_HEIGHT } from '../core/tuning';
 import type { Place } from '../core/types';
 import { artSize, picture } from './textures';
 
+/** The camera shows this much more ground below the level. So the thumbs cover soil and not the bears. */
+const DEEP = 90;
+
 interface Layer { place: Place; near: boolean; imgs: Phaser.GameObjects.Image[]; alpha: number }
 interface Worker { img: Phaser.GameObjects.Image; x: number; y: number; v: number; t: number }
 
@@ -37,6 +40,7 @@ export class Stage {
         if (ch === '#') add(c, picture(scene, x, y, `tile_${place}_${r > 0 && grid[r - 1]![c] !== '#' ? 'top' : 'in'}`, 0));
         if (ch === '=') add(c, picture(scene, x, r * TILE + 12, `thin_${place}`, 1));
       }
+      if (grid[ROWS - 1]![c] === '#') for (const r of [ROWS, ROWS + 1]) add(c, picture(scene, (c + 0.5) * TILE, (r + 0.5) * TILE, `tile_${place}_in`, 0));
       if (place === 'forest' || place === 'moon') add(c, picture(scene, c * TILE + 32, 10 + (c % 3) * 5, 'dust', 2).setScale(1.5).setAlpha(place === 'moon' ? 0.25 : 0.6));
     }
     // A dark line around the ground, so that walls and undersides are clear.
@@ -47,6 +51,7 @@ export class Stage {
       const x = c * TILE, y = r * TILE;
       if (!solid(c - 1, r)) line(c, x + 1.5, y + 32, 3, TILE);
       if (!solid(c + 1, r)) line(c, x + TILE - 1.5, y + 32, 3, TILE);
+      if (r === ROWS - 1) for (const d of [-1, 1]) if (!solid(c + d, r)) line(c, d < 0 ? x + 1.5 : x + TILE - 1.5, y + TILE * 2, 3, TILE * 2);
       if (!solid(c, r + 1)) line(c, x + 32, y + TILE - 1.5, TILE, 3);
     }
     const n = 6;
@@ -67,7 +72,7 @@ export class Stage {
     this.cx += (tx - this.cx) * k;
     this.cy += (ty - this.cy) * k;
     this.cx = Math.min(Math.max(this.cx, w / 2), Math.max(w / 2, this.level.width - w / 2));
-    this.cy = Math.min(Math.max(this.cy, h / 2), this.level.height - h / 2);
+    this.cy = Math.min(Math.max(this.cy, h / 2), this.level.height + DEEP - h / 2);
     let sx = 0, sy = 0;
     if (this.shakeLeft > 0.2) { sx = (Math.random() - 0.5) * this.shakeLeft; sy = (Math.random() - 0.5) * this.shakeLeft; this.shakeLeft *= Math.exp(-dt * 7); }
     const snap = (v: number) => Math.round(v * zoom) / zoom;
@@ -85,8 +90,8 @@ export class Stage {
       const f = l.near ? 0.45 : 0.18;
       let off = -((left * f) % s.w);
       if (off > 0) off -= s.w;
-      const y = top - (this.level.height - h) * 0.5 + (l.near ? (this.level.height - h) / 2 - (top * 0.6) : 0);
-      l.imgs.forEach((img, i) => img.setPosition(left + off + i * s.w - (i ? i : 0), l.near ? y : top - 64).setAlpha(l.alpha).setVisible(l.alpha > 0.01 && off + i * s.w < w));
+      const y = top * 0.45;
+      l.imgs.forEach((img, i) => img.setPosition(left + off + i * (s.w - 1), l.near ? y : top - 64).setAlpha(l.alpha).setVisible(l.alpha > 0.01 && off + i * s.w < w));
     }
     for (const c of this.columns) {
       const on = c.x < left + w + TILE && c.x + 8 * TILE > left - TILE;

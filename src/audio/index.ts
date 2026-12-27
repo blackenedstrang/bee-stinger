@@ -177,7 +177,11 @@ export const audio: Audio = {
         for (const type of ['pointerdown', 'touchend', 'keydown']) {
           document.addEventListener(type, wake, { capture: true, passive: true });
         }
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) return;
+          // After a lock, Safari can say "running" while no sound comes out. A stop and a start repair that.
+          if (c.state === 'running') void c.suspend().then(wake, wake); else wake();
+        });
         // iOS opens the output only when a source starts inside a tap.
         const silent = c.createBufferSource();
         silent.buffer = c.createBuffer(1, 1, c.sampleRate);

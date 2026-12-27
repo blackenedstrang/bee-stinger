@@ -86,6 +86,7 @@ export class Bee extends Actor {
         this.vy = Math.min(this.vy, B.maxFall);
       }
     }
+    if (this.flapping) audio.sfx('buzz');
     if (p.y > 0.75 && grounded) this.dropUntil = now + 220;
   }
 
