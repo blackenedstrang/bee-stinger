@@ -76,15 +76,25 @@ export const isEndlessOpen = (s: SaveData): boolean => s.openAll || s.finished >
 /** The storage can be full or blocked, for example in a private tab. The game then goes on without saving. */
 export class SaveStore {
   data: SaveData;
+  /** Called after each change. src/online/sync.ts listens here. It must not throw. */
+  onWrite: (() => void) | null = null;
+  /** True if the save was missing or unreadable at the start. That is not the same as a player who deleted the progress. */
+  readonly lost: boolean;
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
     const read = (key: string): string | null => {
       try { return storage?.getItem(key) ?? null; } catch { return null; }
     };
     const text = read(SAVE_KEY);
+    let whole: unknown = null;
+    try { whole = JSON.parse(text ?? 'null'); } catch { /* unreadable */ }
+    this.lost = typeof whole !== 'object' || whole === null;
     this.data = text === null ? takeOver(read(OLD_SAVE_KEY)) : readSave(text);
   }
   write(): boolean {
-    try { this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data)); return !!this.storage; } catch { return false; }
+    let done = !!this.storage;
+    try { this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch { done = false; }
+    this.onWrite?.();
+    return done;
   }
   finishLevel(n: number, honey: number): void {
     this.data.finished = Math.max(this.data.finished, n);
