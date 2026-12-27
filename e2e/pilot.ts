@@ -1,8 +1,10 @@
 /**
  * The flying part of the test robot. It looks about one second ahead: it tries many ways to hold the stick and the
  * Up button, guesses what the bears, the bear-bats, the boss, and the logs do in that time, and takes the best way.
- * It only reads the state of the game. The numbers are copies of src/core/tuning.ts.
+ * It only reads the state of the game. The numbers come from src/core/tuning.ts.
  */
+import { TUNING } from '../src/core/tuning';
+
 export interface P { x: number; y: number }
 export interface Move { x: number; y: number; up: boolean }
 interface Foe extends P { kind: string; vx: number; vy: number; state: string; left: number; stuck: boolean; helper: boolean; chunk: number }
@@ -57,10 +59,10 @@ interface Ghost { kind: string; x: number; y: number; vx: number; vy: number; st
 
 function stepBee(b: Body, m: Move, rock: Rock, s: View, g: number, hurt: number): void {
   if (hurt <= 0) {
-    const want = m.x * 230 * (b.grounded ? 1 : 1.18), rate = (want === 0 ? 1700 : 1500) * DT;
+    const want = m.x * TUNING.bee.walkSpeed * (b.grounded ? 1 : 1.18), rate = (want === 0 ? TUNING.bee.drag : TUNING.bee.accel) * DT;
     b.vx += clamp(want - b.vx, -rate, rate);
   }
-  if (m.up) b.vy = Math.max(-270, b.vy - 1500 * DT);
+  if (m.up) b.vy = Math.max(-TUNING.bee.maxRise, b.vy - TUNING.bee.riseAccel * DT);
   else { b.vy += g * DT; const max = m.y > 0.5 ? 460 : 120; if (b.vy > max) b.vy = Math.max(max, b.vy - 2600 * DT); }
   const nx = b.x + b.vx * DT;
   if (rock.box(nx, b.y)) b.vx = 0; else b.x = nx;

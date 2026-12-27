@@ -6,7 +6,7 @@ import { TUNING } from '../core/tuning';
 import { createPad } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
-import { donePage, mapPage, modePage, pausePage, rotatePage, settingsPage, titlePage } from './pages';
+import { donePage, mapPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
 import { runStory, type StoryRun } from './story';
 
 /** x and y go from -1 to 1. Right and down are positive, as on the screen. */
@@ -32,7 +32,7 @@ export interface Ui {
   releaseControls(): void;
 }
 
-type Screen = 'title' | 'mode' | 'map' | 'settings' | 'game' | 'pause' | 'done';
+type Screen = 'title' | 'versions' | 'mode' | 'map' | 'settings' | 'game' | 'pause' | 'done';
 
 /** Nothing on the page may zoom, scroll, select or open a menu. */
 function lockPage(): void {
@@ -99,7 +99,7 @@ export function createUi(root: HTMLElement, store: SaveStore, actions: UiActions
           showMap();
         }));
       } else showMap();
-    }));
+    }, () => go('versions', versionsPage(showTitle))));
   }
 
   function showMap(): void {

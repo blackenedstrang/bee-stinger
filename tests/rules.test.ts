@@ -46,10 +46,10 @@ describe('hearts', () => {
 });
 
 describe('exit', () => {
-  it('needs half of the flowers', () => {
-    expect(flowersNeeded(25)).toBe(13);
-    expect(isExitOpen('flowers', { flowers: 12, flowersTotal: 25, enemiesLeft: 0 })).toBe(false);
-    expect(isExitOpen('flowers', { flowers: 13, flowersTotal: 25, enemiesLeft: 9 })).toBe(true);
+  it('needs about a third of the flowers', () => {
+    expect(flowersNeeded(25)).toBe(8);
+    expect(isExitOpen('flowers', { flowers: 7, flowersTotal: 25, enemiesLeft: 0 })).toBe(false);
+    expect(isExitOpen('flowers', { flowers: 8, flowersTotal: 25, enemiesLeft: 9 })).toBe(true);
   });
   it('needs every enemy on Bear Moon, and nothing in the first level', () => {
     expect(isExitOpen('enemies', { flowers: 99, flowersTotal: 1, enemiesLeft: 1 })).toBe(false);

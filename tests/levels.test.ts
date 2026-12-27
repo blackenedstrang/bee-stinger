@@ -271,7 +271,7 @@ describe('every chunk', () => {
     expect(c.route[0]!.at[0]).toBeLessThanOrEqual(3);
     expect(last[0]).toBeGreaterThanOrEqual(w - (count(c, 'E') ? 5 : 2));
     if (!c.boss) {
-      expect(flowers.size, `flowers on the route: ${[...flowers].join(' ')}`).toBeGreaterThanOrEqual(count(c, 'F') * 0.7);
+      expect(flowers.size, `flowers on the route: ${[...flowers].join(' ')}`).toBeGreaterThanOrEqual(count(c, 'F') * TUNING.honey.exitFlowerRatio * 1.4);
       for (const e of find(c, 'BVbZ')) expect(tilesFrom(path, e), `enemy at ${e}`).toBeLessThanOrEqual(2.6);
     }
   });

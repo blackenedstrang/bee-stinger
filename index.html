@@ -19,6 +19,7 @@
       #game { position: fixed; inset: 0; }
       #game canvas { display: block; }
       #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: #ffd34d; font: 700 28px ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+      #version { font-size: 20px; opacity: 0.8; }
       #loading div { width: 260px; height: 18px; border: 3px solid #ffd34d; border-radius: 12px; overflow: hidden; }
       #loading-bar { display: block; width: 0; height: 100%; background: #ffd34d; }
     </style>
@@ -26,7 +27,7 @@
   <body>
     <div id="game"></div>
     <div id="ui"></div>
-    <div id="loading">Filling the honey pots<div><i id="loading-bar"></i></div></div>
+    <div id="loading">Filling the honey pots<b id="version">%VERSION%</b><div><i id="loading-bar"></i></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

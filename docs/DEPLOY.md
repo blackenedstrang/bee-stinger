@@ -35,6 +35,19 @@ You do not have to clear a cache:
 
 If the game has its own domain on Cloudflare, do not add Cache Rules for it. They can keep old files.
 
+## Versions
+
+The newest version is at the main address. Each older version has its own address, for example `/v1.0/`. The title page shows the version number, and a touch on it opens the list of all versions.
+
+To start the next version:
+
+1. Check out the release commit of the version that is online, and run `npm run build`.
+2. Run `node tools/archive.mjs 1.1 2026-12-27 "Short text for the list"`. This copies the build to `versions/v1.1` and adds it to `versions/list.json`.
+3. Set the new version number in `package.json`.
+4. Open a pull request, and merge it into `main`.
+
+To go back to an older version for all players, revert the merge commit of the pull request on GitHub. Cloudflare then builds the state before it. Each release also has a Git tag, for example `v1.0`.
+
 ## Put the game on the iPad
 
 1. Open the address in Safari on the iPad.

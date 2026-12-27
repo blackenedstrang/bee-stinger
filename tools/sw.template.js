@@ -1,5 +1,9 @@
-/* Bee Stinger service worker. vite.config.ts fills in the version and the file list. */
-const CACHE = 'bee-stinger-__VERSION__';
+/*
+ * Bee Stinger service worker. vite.config.ts fills in the version and the file list.
+ * "new" is the newest version of the game at the main address. Old versions live in folders such as /v1.0/
+ * with their own service worker and their own store (see tools/archive.mjs).
+ */
+const CACHE = 'bee-stinger@new-__VERSION__';
 const FILES = __FILES__;
 
 self.addEventListener('install', (event) => {
@@ -17,7 +21,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('bee-stinger-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^bee-stinger(@new)?-/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -25,6 +29,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  // The folder of another version is not part of this one.
+  if (/^v\d+\.\d+(\/|$)/.test(request.url.slice(self.registration.scope.length))) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = request.mode === 'navigate' ? await cache.match('./', { ignoreVary: true }) : await cache.match(request, { ignoreSearch: true, ignoreVary: true });
