@@ -41,3 +41,22 @@ The left thumb holds the stick: forward, back, and to the sides. The right thumb
 Three.js 0.188 draws the game. All models are made in code from simple shapes. `src/sim` holds the rules and imports nothing from Three.js or the page, so tests play whole levels in Node. `src/view` draws the state of the rules and never changes it. `src/ui` is the HTML layer.
 
 Limits for the iPad Air 3: 60 pictures a second, at most 150 draw calls and 200,000 triangles, at most 1.5 device pixels for each point.
+
+## Version 2.1: a name, and progress online
+
+**The name.** At the first start, after "Play", the player types a name. A button with a dice fills in a funny one. The name makes the player on the server. If the server is away, the game goes on at once and sends the name later. A name is not a key: two players can have the same one. The rules are in `src/online/names.ts`, and the server checks them again.
+
+**Progress.** The storage of the iPad stays the first place for the progress. The game never waits for the server and shows no technical errors. It sends the progress at the start, after each level, after each endless round, on the way home, and a few seconds after a change of the settings. Changes without the internet go out later.
+
+**Two devices.** Only the secret code brings a second device to the same player. Both sides use the rules in `src/online/merge.ts`:
+
+- The higher level and the higher endless score win. If one side has opened all levels, they stay open.
+- Honey, difficulty, and settings come from the side that changed last.
+- "Delete progress" adds one to a counter. The save with the higher counter wins as a whole, so old progress does not come back from another iPad. A level that another iPad finished in the same time without the internet is lost too.
+- When a player types a code, the best progress of both sides stays, with the name and the settings of the player that the code belongs to.
+
+**Stats.** The game counts levels won, bosses beaten, bears stung, and the time played, and it keeps the best endless scores and the highest round. Each device counts only its own play and always sends its whole count. The server keeps one row for each device and adds the rows up. So a call that comes two times does not count two times. "Delete progress" also clears the stats on all devices. Play before version 2.1 is not in the stats.
+
+**Delete.** "Delete progress" keeps the name, the code, and the place in the list. "Delete my online data" removes everything from the server, and the progress on the iPad stays. Other iPads with the same code then stop saving online, so that they do not send the data again.
+
+**Best bees.** There is one list for Normal and one for Hard, each with the best 20 and the own place. A player has one row for each list. The server accepts only scores that the number of rounds permits. It cannot see if somebody really played, so a person with technical skills can still send a false score below that limit. The owner can delete such a score, see [DEPLOY.md](DEPLOY.md).
