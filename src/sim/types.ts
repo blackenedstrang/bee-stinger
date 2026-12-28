@@ -72,7 +72,7 @@ export interface Friend extends Vec { line: string; said: boolean }
 /** A solid thing that nobody walks through: a tree, a rock, a pillar. The view picks the model that fits the world. */
 export interface Solid extends Vec { r: number; h: number; look: 'tree' | 'rock' | 'pillar'; seed: number }
 export interface Zone { kind: ZoneKind; z0: number; z1: number }
-export type ZoneKind = 'start' | 'flowers' | 'bears' | 'siren' | 'boxes' | 'lever' | 'bats' | 'bounce' | 'rings' | 'pits' | 'arena' | 'end';
+export type ZoneKind = 'start' | 'nest' | 'flowers' | 'bears' | 'siren' | 'boxes' | 'lever' | 'bats' | 'bounce' | 'rings' | 'pits' | 'arena' | 'end';
 
 export interface Bee extends Vec {
   yaw: number; pitch: number; vx: number; vy: number; vz: number;

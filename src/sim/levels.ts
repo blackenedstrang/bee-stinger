@@ -1,8 +1,9 @@
-/** The ten levels of the story, and the endless rounds. A level is a list of zones, see course.ts. */
+/** The levels of the story, and the endless rounds. A level is a list of zones, see course.ts. */
+import { HOME_LEVEL } from '../core/save';
 import { seeded } from './math';
 import { CAVES, type BossKind, type Theme, type ZoneKind } from './types';
 
-export interface LevelDef { n: number; name: string; theme: Theme; boss: BossKind; bossName: string; lives: number; seed: number; zones: ZoneKind[]; speed: number }
+export interface LevelDef { n: number; name: string; theme: Theme; /** Null: the level ends at its exit. */ boss: BossKind | null; bossName: string; lives: number; seed: number; zones: ZoneKind[]; speed: number; /** There is no honey in this level, so the bee can neither throw nor build. */ dry?: boolean }
 const L = (n: number, name: string, theme: Theme, boss: BossKind, bossName: string, lives: number, zones: ZoneKind[]): LevelDef => ({ n, name, theme, boss, bossName, lives, seed: n * 101, zones, speed: 1 });
 
 export const LEVELS: LevelDef[] = [
@@ -17,6 +18,9 @@ export const LEVELS: LevelDef[] = [
   L(9, 'Bear Moon', 'moon', 'moon', 'Moon Bear', 5, ['rings', 'bears', 'pits', 'bats', 'bounce', 'bears', 'lever', 'rings']),
   L(10, 'Our Beehive', 'hive', 'king', 'Bear King', 10, ['bats', 'boxes', 'bears', 'siren']),
 ];
+/** Where the story starts. The hive has no honey left, only baby bear-bats, and the way out is always open. The designer asked for it. */
+export const HOME: LevelDef = { n: HOME_LEVEL, name: 'The Beehive', theme: 'hive', boss: null, bossName: '', lives: 0, seed: 1111, zones: ['nest', 'nest', 'nest', 'nest'], speed: 1, dry: true };
+export const levelOf = (n: number): LevelDef => (n === HOME_LEVEL ? HOME : LEVELS[n - 1]!);
 export const canFly = (t: Theme): boolean => !CAVES.includes(t);
 
 /** A round of the endless mode: one world after the other in a mixed order, with other zones and a boss each time. */

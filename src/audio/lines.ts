@@ -10,6 +10,8 @@ export const LINES: Record<string, string> = {
   move: "Push the stick with your left thumb. Off you buzz!",
   look: "Slide your right thumb to look around. Wheee!",
   up: "Hold the wings button to fly up. Higher! Higher!",
+  flowers: "Collect honey from the flowers! It opens the door.",
+  hive_exit: "There is the way out! Go find us some honey!",
   bats: "Bear-bats! They have wings too. How rude!",
   sting: "Press Sting! Poke them on the bottom!",
   mad: "Uh-oh, now it is angry! Sting it from near!",

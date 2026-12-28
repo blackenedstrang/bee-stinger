@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { freshZoom, REACH, type ViewName } from '../../src/core/views';
 import { Hive } from '../../src/sim/hive';
-import { LEVELS } from '../../src/sim/levels';
+import { HOME, LEVELS } from '../../src/sim/levels';
 import { seeded, wrap } from '../../src/sim/math';
 import type { Bee, WorldView } from '../../src/sim/types';
 import { World } from '../../src/sim/world';
@@ -29,7 +29,7 @@ function place(w: World, rng: () => number): Bee {
   return b;
 }
 
-describe.each(LEVELS.map((d) => [d.n, d.name, d] as const))('camera in level %i, %s', (_n, _name, def) => {
+describe.each([HOME, ...LEVELS].map((d) => [d.n, d.name, d] as const))('camera in level %i, %s', (_n, _name, def) => {
   it.each(['behind', 'side'] as ViewName[])('%s: never stands in a wall, a tree, a door, or the ground', (view) => {
     const w = new World(def), room = levelRoom(w), rng = seeded(def.n * 7 + view.length);
     const bad: string[] = [];

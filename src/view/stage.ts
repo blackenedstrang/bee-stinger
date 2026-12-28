@@ -137,7 +137,7 @@ export class Stage {
       V.push((time) => { if (Math.abs(f.z - w.bee.z) > 60) return; bee.root.position.y = f.y + Math.sin(time * 1.8 + i) * 0.25; bee.root.rotation.y = Math.atan2(-(w.bee.x - f.x), -(w.bee.z - f.z)); own.time = time + i; bee.pose(own); });
     });
     for (const kind of ['bear', 'bat', 'baby'] as const) { const m = makeFoe(kind, w.theme); m.root.position.set(0, -50, 0); this.scene.add(m.root); this.ready.set(kind, m); }
-    this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
+    if (w.def.boss) this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
     this.extras?.showWorld(this.scene, w);
   }
   /** Compiles all materials before the first picture, so that the game does not stop in the middle of a fight. */
@@ -249,7 +249,7 @@ export class Stage {
     }
     for (const [id, k] of this.foes) if (!w.foes.some((f) => f.id === id)) { this.scene.remove(k.model.root); k.model.dispose(); this.foes.delete(id); }
     const o = w.boss;
-    this.boss!.model.root.visible = !!o;
+    if (this.boss) this.boss.model.root.visible = !!o;
     if (o) {
       p.state = o.state; p.t = o.t; p.attack = o.attack; p.siren = o.kind === 'siren';
       // It flashes white right after the hit and then blinks as long as it cannot be hurt.

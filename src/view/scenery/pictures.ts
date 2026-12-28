@@ -1,4 +1,5 @@
 /** Small painted pictures of the worlds, for the doors of the beehive. All of them share one large picture. */
+import { placeOf } from '../../core/save';
 import * as THREE from 'three';
 import type { Theme } from '../../sim/types';
 import { canvas, seeded } from './kit';
@@ -69,7 +70,7 @@ export function pictures(): THREE.CanvasTexture {
   const t = canvas(CELL * COLS, CELL * ROWS, (g) => { for (const n of ORDER) { const [x, y] = place(n); PAINT[n].forEach((f, k) => { g.save(); g.beginPath(); g.rect(x * CELL, (y + k * 3) * CELL, CELL, CELL); g.clip(); g.translate(x * CELL, (y + k * 3) * CELL); f(g); g.restore(); }); } });
   t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
-/** The signs over the doors: 1 to 10, and the sign for endless. */
+/** The signs over the doors: the numbers that the player sees, 2 to 11, and the sign for the open world. */
 export function signs(): THREE.CanvasTexture {
   const t = canvas(1024, 768, (g) => {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
@@ -80,7 +81,7 @@ export function signs(): THREE.CanvasTexture {
         g.lineWidth = 50; way(); const h = g.createLinearGradient(-92, 0, 92, 0); ['#ff5a5a', '#ffc23a', '#5ae07a', '#4ab8ff', '#c07aff'].forEach((c, j) => h.addColorStop(j / 4, c)); g.strokeStyle = h; g.lineWidth = 26; way();
       } else {
         const l = g.createLinearGradient(0, -80, 0, 80); l.addColorStop(0, '#fffbd0'); l.addColorStop(0.5, '#ffd23a'); l.addColorStop(1, '#f08a10');
-        g.font = `900 ${k === 10 ? 164 : 190}px "Arial Rounded MT Bold", "Nunito", Arial, sans-serif`; g.lineWidth = 34; g.strokeText(String(k), 0, 8); g.fillStyle = l; g.fillText(String(k), 0, 8);
+        g.font = `900 ${placeOf(k) > 9 ? 164 : 190}px "Arial Rounded MT Bold", "Nunito", Arial, sans-serif`; g.lineWidth = 34; g.strokeText(String(placeOf(k)), 0, 8); g.fillStyle = l; g.fillText(String(placeOf(k)), 0, 8);
       }
       g.restore();
     }

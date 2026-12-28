@@ -11,6 +11,15 @@ export const STATS_KEY = 'bee-stinger-stats-v1';
 /** The hats have one too, for the same reason. This key is the true one, the save only has a copy. */
 export const HATS_KEY = 'bee-stinger-hats-v1';
 export const LEVEL_COUNT = 10;
+/**
+ * The first level of the story: the way out of the beehive. It came later than the other ten, so it has the number 11 in the code.
+ * In this way all saves, the hats, the server, and the old versions keep their numbers. The player sees it as level 1, see `placeOf`.
+ */
+export const HOME_LEVEL = 11;
+/** The number that the player sees on a level: the beehive is 1, the Flower Meadow is 2, and so on. */
+export const placeOf = (n: number): number => (n === HOME_LEVEL ? 1 : n + 1);
+/** The level after this one, or null after the last one. */
+export const levelAfter = (n: number): number | null => (n === HOME_LEVEL ? 1 : n < LEVEL_COUNT ? n + 1 : null);
 /** Hat numbers go up to here. A newer version can have more hats than this one, and they stay in the save. */
 export const HAT_MOST = 99;
 
@@ -35,6 +44,8 @@ export interface SaveData {
   v: 2;
   /** Highest finished story level, 0 to 10. */
   finished: number;
+  /** The bee found the way out of the hive (HOME_LEVEL). Only on this device: a player who finished another level has done it too. */
+  began: boolean;
   openAll: boolean;
   honey: number;
   mode: DifficultyMode;
@@ -48,7 +59,7 @@ export interface SaveData {
 
 export function freshSave(): SaveData {
   return {
-    v: 2, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, hats: [], hat: 0,
+    v: 2, finished: 0, began: false, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, hats: [], hat: 0,
     settings: { blood: true, music: true, sound: true, captions: true, look: 1, swapY: false, view: 'eyes' },
   };
 }
@@ -72,6 +83,7 @@ export function readSave(text: string | null): SaveData {
   return {
     v: 2,
     finished: Math.floor(num(o.finished, 0, LEVEL_COUNT, 0)),
+    began: bool(o.began, false) || num(o.finished, 0, LEVEL_COUNT, 0) >= 1,
     openAll: bool(o.openAll, false),
     honey: num(o.honey, 0, 100, 0),
     mode: o.mode === 'hard' ? 'hard' : 'normal',
@@ -92,7 +104,9 @@ export function takeOver(oldText: string | null): SaveData {
   return { ...freshSave(), mode: old.mode, settings: old.settings };
 }
 
-export const isLevelOpen = (s: SaveData, n: number): boolean => s.openAll || n <= s.finished + 1;
+export const isLevelOpen = (s: SaveData, n: number): boolean => s.openAll || n === HOME_LEVEL || n <= s.finished + 1;
+/** How many levels of the story are done, with the beehive. */
+export const levelsDone = (s: SaveData): number => s.finished + (s.began ? 1 : 0);
 export const isEndlessOpen = (s: SaveData): boolean => s.openAll || s.finished >= LEVEL_COUNT;
 
 /** The storage can be full or blocked, for example in a private tab. The game then goes on without saving. */
@@ -168,8 +182,9 @@ export class SaveStore {
     return done;
   }
   finishLevel(n: number, honey: number): void {
-    this.data.finished = Math.max(this.data.finished, n);
-    this.data.honey = honey;
+    this.data.began = true;
+    // In the beehive there is no honey, so the honey of the player stays as it is.
+    if (n !== HOME_LEVEL) { this.data.finished = Math.max(this.data.finished, n); this.data.honey = honey; }
     this.write();
   }
   endlessScore(score: number): boolean {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Hive } from '../../src/sim/hive';
-import { LEVELS } from '../../src/sim/levels';
+import { HOME, LEVELS } from '../../src/sim/levels';
 import { T } from '../../src/sim/tuning';
 import type { Input, ZoneKind } from '../../src/sim/types';
 import { NO_INPUT, World } from '../../src/sim/world';
@@ -109,6 +109,21 @@ describe('sting, honey, and boxes', () => {
     expect(bear.siren).toBe(true);
     for (let k = 0; k < 10; k++) { w.bee.safe = 9; const f = w.foes.find((q) => q.state !== 'down'); if (f) w.hitFoe(f); run(w, 1.2); }
     expect(w.doors.find((d) => d.need === 'foes')!.open).toBe(1);
+  });
+});
+
+describe('the first level', () => {
+  it('has only baby bear-bats, no honey, and no closed door', () => {
+    const w = new World(HOME, 'normal', 80);
+    expect(new Set(w.foes.map((f) => f.kind))).toEqual(new Set(['baby']));
+    expect([w.bee.honey, w.flowers.length, w.chest, w.items.length]).toEqual([0, 0, null, 0]);
+    expect(w.doors.every((d) => d.open === 1)).toBe(true);
+    w.step(DT, { ...NO_INPUT, honey: true, sting: true }); expect(w.shots).toHaveLength(0);
+  });
+  it('ends at the way out, also for a bee that flies past everybody', () => {
+    const w = new World(HOME); w.foes = []; let won = 0;
+    for (let k = 0; k < 60 * 60 && w.phase !== 'done'; k++) { w.bee.x = w.slice(w.bee.z).cx; w.step(DT, { ...NO_INPUT, z: 1 }); }
+    won += w.news.filter((n) => n.type === 'won').length; expect([w.phase, won]).toEqual(['done', 1]);
   });
 });
 

@@ -1,5 +1,5 @@
 /** Pure rules of the HTML layer. No DOM here, so Vitest can test them in Node. */
-import { LEVEL_COUNT, isLevelOpen, type SaveData } from '../core/save';
+import { HOME_LEVEL, LEVEL_COUNT, isLevelOpen, type SaveData } from '../core/save';
 import type { ShapeKind } from '../sim/types';
 
 /** Stick position from the thumb offset. Full at `radius`, zero inside the dead zone. y points down, like on screen. */
@@ -93,10 +93,16 @@ export const HOLD_SLOP = 50;
 /** The wheel that the Build button opened closes by itself after this time, because the game is slow while it is open. */
 export const BUILD_MS = 7000;
 
+/** After this time on the page of a finished level the next one starts by itself. */
+export const NEXT_MS = 6000;
+
 export type NodeState = 'done' | 'next' | 'open' | 'locked';
 
 export function nodeState(s: SaveData, n: number): NodeState {
+  if (n === HOME_LEVEL) return s.began ? 'done' : 'next';
   if (n <= s.finished) return 'done';
+  // The first one shows the way to a new player.
+  if (!s.began && !s.finished) return isLevelOpen(s, n) ? 'open' : 'locked';
   if (n === s.finished + 1 && n <= LEVEL_COUNT) return 'next';
   return isLevelOpen(s, n) ? 'open' : 'locked';
 }

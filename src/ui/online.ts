@@ -1,5 +1,5 @@
 /** The pages for the online part: the name, the list of the best bees, the stats, the secret code, and the block in the settings. */
-import { LEVEL_COUNT, type DifficultyMode, type SaveData } from '../core/save';
+import { LEVEL_COUNT, levelsDone, type DifficultyMode, type SaveData } from '../core/save';
 import { CODE_LENGTH, CODE_SIGNS, formCode } from '../online/code';
 import { cleanName, NAME_MOST, nameProblem, randomName, type NameProblem } from '../online/names';
 import type { Board, Online, Row } from '../online/sync';
@@ -50,7 +50,7 @@ const time = (s: number): string => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floo
 function statsBox(online: Online, save: SaveData): HTMLElement {
   const s = online.stats;
   const tiles: [string, string | number, string][] = [
-    ['finished', `${save.finished} of ${LEVEL_COUNT}`, 'Levels finished'], ['won', s.won, 'Levels won'], ['honey', Math.round(save.honey), 'Honey now'],
+    ['finished', `${levelsDone(save)} of ${LEVEL_COUNT + 1}`, 'Levels finished'], ['won', s.won, 'Levels won'], ['honey', Math.round(save.honey), 'Honey now'],
     ['bears', s.bears, 'Bears stung'], ['bosses', s.bosses, 'Bosses beaten'], ['time', time(s.seconds), 'Time played'],
     ['normal', s.normal || '–', 'Best Endless, Normal'], ['hard', s.hard || '–', 'Best Endless, Hard'], ['round', s.round || '–', 'Highest Endless round'],
   ];

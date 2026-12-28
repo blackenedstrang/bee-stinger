@@ -1,11 +1,11 @@
 import { audio, type Sfx, type Track } from './audio';
 import { LINES } from './audio/lines';
 import { createCorners } from './corners';
-import { isEndlessOpen, isLevelOpen, SaveStore, type DifficultyMode } from './core/save';
+import { HOME_LEVEL, isEndlessOpen, isLevelOpen, levelAfter, SaveStore, type DifficultyMode } from './core/save';
 import type { Stats } from './core/stats';
 import { Online } from './online/sync';
 import { Hive } from './sim/hive';
-import { endlessLevel, LEVELS, type LevelDef } from './sim/levels';
+import { endlessLevel, levelOf, LEVELS, type LevelDef } from './sim/levels';
 import { createRobot } from './sim/robot';
 import { T } from './sim/tuning';
 import { CAVES, type News, type Theme } from './sim/types';
@@ -66,7 +66,7 @@ async function main(): Promise<void> {
     playEndless: () => startEndless(),
     pause: () => { keepCounts(); hold(true); ui.showPause(); },
     resume: () => hold(false),
-    restartLevel: () => { keepScore(); keepCounts(); audio.resume(); if (run?.kind === 'story') begin(LEVELS[run.n - 1]!); else startEndless(); },
+    restartLevel: () => { keepScore(); keepCounts(); audio.resume(); if (run?.kind === 'story') begin(levelOf(run.n)); else startEndless(); },
     goHome: () => { keepScore(); keepCounts(); online.flush(); audio.resume(); goHome(); },
     hats: () => corners.hats(ui),
     view: (v) => stage.show(v),
@@ -88,7 +88,8 @@ async function main(): Promise<void> {
   }
   async function start(): Promise<void> {
     audio.unlock();
-    if (store.data.finished === 0) { audio.music('title'); await ui.story(STORY.intro!); }
+    // A new bee starts in its broken hive and finds the way out.
+    if (!store.data.began) { audio.music('title'); await ui.story(STORY.intro!); void playLevel(HOME_LEVEL); return; }
     goHome();
   }
   function goHome(line?: string): void {
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
     audio.stopVoice();
     if (n === LEVELS.length) await ui.story(STORY.king!);
     run = { kind: 'story', n };
-    begin(LEVELS[n - 1]!);
+    begin(levelOf(n));
   }
   function startEndless(): void { run = { kind: 'endless', seed: Date.now() % 100000, lap: 0, score: 0, mode: store.data.mode }; begin(endlessLevel(run.seed, 0)); }
   function begin(def: LevelDef, hearts?: number): void {
@@ -147,7 +148,8 @@ async function main(): Promise<void> {
     store.finishLevel(n, w.bee.honey);
     void online.sync();
     if (n === LEVELS.length) { audio.music('ending'); await ui.story(STORY.ending!); }
-    await ui.levelDone(n);
+    const next = levelAfter(n), what = await ui.levelDone(n);
+    if (what === 'next' && next !== null) { void playLevel(next); return; }
     goHome(n === LEVELS.length ? 'pots_full' : `home${(n % 3) + 1}`);
   }
   function news(w: World): void {
@@ -170,7 +172,7 @@ async function main(): Promise<void> {
     ui.setAim(!!target); stage.target = target; ui.setBlind(Math.min(1, b.blind)); ui.setFast(b.fast / T.bee.fastTime);
     ui.setGear(w.gear, w.helpers); ui.setBlocked(!!w.ghost && !w.ghost.ok);
     ui.setGrab(b.held ? 'throw' : w.nearBox() ? 'take' : 'none');
-    ui.hud({ hearts: b.hearts, honey: Math.round(b.honey), honeyOn: true, honeyReady: b.honey >= T.honey.cost, goal: w.goal(), boss: w.boss && w.phase === 'fight' ? { name: w.def.bossName, now: w.boss.lives, max: w.boss.max } : null, canFly: w.fly, score: run?.kind === 'endless' ? run.score + w.score : null });
+    ui.hud({ hearts: b.hearts, honey: Math.round(b.honey), honeyOn: !w.def.dry, honeyReady: b.honey >= T.honey.cost, goal: w.goal(), boss: w.boss && w.phase === 'fight' ? { name: w.def.bossName, now: w.boss.lives, max: w.boss.max } : null, canFly: w.fly, score: run?.kind === 'endless' ? run.score + w.score : null });
     if (w.phase !== phase) { phase = w.phase; if (phase === 'fight') audio.music(w.def.boss === 'king' ? 'king' : 'boss'); else if (phase === 'way') audio.music(MUSIC(w.theme)); }
   }
 
@@ -230,7 +232,7 @@ async function main(): Promise<void> {
     Object.assign(window, {
       __bee: {
         store, online, stage, world: () => world, hive: () => hive, info: () => stage.renderer.info.render,
-        start: (n: number) => { audio.unlock(); run = { kind: 'story', n }; begin(LEVELS[n - 1]!); },
+        start: (n: number) => { audio.unlock(); run = { kind: 'story', n }; begin(levelOf(n)); },
         endless: (seed: number, lap: number) => { run = { kind: 'endless', seed, lap, score: 0, mode: store.data.mode }; begin(endlessLevel(seed, lap)); },
         robot: (on: boolean, times = 1) => { robot = on ? createRobot() : null; speed = times; },
         plan: (dt: number) => { thumbs ??= createRobot(1, stage.view === 'side'); return world ? thumbs(world, dt) : null; },

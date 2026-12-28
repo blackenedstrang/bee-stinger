@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OLD_SAVE_KEY, SAVE_KEY, SaveStore, STATS_KEY, freshSave, isEndlessOpen, isLevelOpen, readSave } from '../src/core/save';
+import { HOME_LEVEL, levelsDone, OLD_SAVE_KEY, SAVE_KEY, SaveStore, STATS_KEY, freshSave, isEndlessOpen, isLevelOpen, readSave } from '../src/core/save';
 import { noStats } from '../src/core/stats';
 
 const memory = (start: Record<string, string> = {}) => {
@@ -88,6 +88,13 @@ describe('save', () => {
     st.finishLevel(4, 50);
     st.reset();
     expect(JSON.parse(s.m[SAVE_KEY]!)).toMatchObject({ finished: 0, honey: 0, settings: { blood: false } });
+  });
+  it('the way out of the beehive counts, and keeps the honey and the other levels', () => {
+    const st = new SaveStore(null); st.data.honey = 44;
+    st.finishLevel(HOME_LEVEL, 0);
+    expect([st.data.began, st.data.finished, st.data.honey, levelsDone(st.data)]).toEqual([true, 0, 44, 1]);
+    // A save from before this level: who finished another level has left the hive.
+    expect([readSave('{"v":2,"finished":3}').began, readSave('{"v":2,"finished":0}').began]).toEqual([true, false]);
   });
   it('stores only a better endless score', () => {
     const st = new SaveStore(memory());
