@@ -2,10 +2,10 @@
 import { canFly, type LevelDef } from './levels';
 import { clamp, seeded, smooth } from './math';
 import { MODES, T, type Mode } from './tuning';
-import type { Bouncer, Box, Door, Flower, FoeKind, Friend, Pad, Post, Ring, Slice, Solid, Switch, Vec, Zone, ZoneKind } from './types';
+import type { Animal, Bouncer, Box, Chest, Door, Flower, FoeKind, Friend, Gate, Item, Pad, Post, Ring, Slice, Solid, Switch, Vec, Zone, ZoneKind } from './types';
 
-const LENGTH: Record<ZoneKind, number> = { start: 16, nest: 40, flowers: 46, bears: 52, siren: 48, boxes: 42, lever: 44, bats: 50, bounce: 48, rings: 72, pits: 52, arena: 50, end: 14 };
-const HALF: Record<ZoneKind, number> = { start: 9, nest: 11, flowers: 13, bears: 14, siren: 15, boxes: 12, lever: 13, bats: 14, bounce: 11, rings: 14, pits: 10, arena: 21, end: 9 };
+const LENGTH: Record<ZoneKind, number> = { start: 16, wild: 0, nest: 40, flowers: 46, bears: 52, siren: 48, boxes: 42, lever: 44, bats: 50, bounce: 48, rings: 72, pits: 52, arena: 50, end: 14 };
+const HALF: Record<ZoneKind, number> = { start: 9, wild: 0, nest: 11, flowers: 13, bears: 14, siren: 15, boxes: 12, lever: 13, bats: 14, bounce: 11, rings: 14, pits: 10, arena: 21, end: 9 };
 export const GATE = 7;
 interface Node { z: number; cx: number; half: number; floor: number; ceil: number }
 export interface FoeSpot extends Vec { kind: FoeKind; zone: number; asleep: boolean }
@@ -13,6 +13,8 @@ export interface FoeSpot extends Vec { kind: FoeKind; zone: number; asleep: bool
 export interface Course {
   zones: Zone[]; endZ: number; flowers: Flower[]; boxes: Box[]; switches: Switch[]; doors: Door[]; bouncers: Bouncer[]; rings: Ring[];
   pads: Pad[]; posts: Post[]; solids: Solid[]; friends: Friend[]; foes: FoeSpot[]; arena: { z0: number; z1: number; mid: Vec; door: Door };
+  /** Only a land of the open world has these. The items of a level come from items.ts. */
+  items?: Item[]; chest?: Chest | null; animals?: Animal[]; gates?: Gate[];
   slice(z: number): Slice; ground(x: number, z: number): number;
 }
 

@@ -7,10 +7,14 @@ import { canFly, type LevelDef } from './levels';
 import { clamp, seeded, turn, wrap, yawTo } from './math';
 import { Sculpt } from './sculpt';
 import { MODES, T, type Mode } from './tuning';
+import { buildLand, Wild } from './wild';
 import type { Bee, Boss, Box, Flower, Foe, FoeKind, FoeState, Input, News, Shot, Slice, Vec, WorldView } from './types';
 
+const NONE: never[] = [];
 export const NO_INPUT: Input = { x: 0, z: 0, lookX: 0, lookY: 0, up: false, sting: false, honey: false, grab: false };
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+/** A thief of this kind sees the bee from here. */
+const near0 = (f: Foe, dist: number) => dist < (f.kind === 'bear' ? T.bear.sight : f.kind === 'bat' ? T.bat.sight : T.baby.sight);
 /** What a friend explains at the start of a zone. Each hint comes only in the first level that has such a zone; later the friends tell jokes. */
 const HINT: Partial<Record<string, { level: number; line: string }>> = {
   flowers: { level: 1, line: 'flowers' }, bears: { level: 1, line: 'sculpt' }, rings: { level: 1, line: 'ring' }, boxes: { level: 1, line: 'grab' },
@@ -48,33 +52,37 @@ export class World implements WorldView {
   private wave = new Map<number, number>();
   private bossGoal: Vec = { x: 0, y: 0, z: 0 };
   private mode;
-  private stuff: Items;
+  private stuff: Items; private wild: Wild | null;
   private sculpt = new Sculpt(this);
   private lowTold = -99; private heldOnce = false; private tiredTold = false;
 
   constructor(readonly def: LevelDef, mode: Mode = 'normal', honey = 20, hearts: number = T.bee.hearts) {
     this.theme = def.theme; this.n = def.n; this.seed = def.seed; this.fly = canFly(def.theme);
     this.mode = { ...MODES[mode], speed: MODES[mode].speed * def.speed };
-    this.c = buildCourse(def, mode);
+    this.c = def.wild ? buildLand(def, mode) : buildCourse(def, mode);
     this.stuff = new Items(this, this.c);
     this.rng = seeded(def.seed + 5);
-    const s = this.c.slice(-3);
-    this.spawn = { x: s.cx, y: this.c.ground(s.cx, -3), z: -3, yaw: 0 };
+    // In the open world the bee can also come in through the gate at the far end.
+    const end = def.wild?.from === 'end' ? this.c.gates![0]! : null, z = end ? end.z + 11 : def.wild ? -17 : -3, x = end ? end.x : this.c.slice(z).cx;
+    this.spawn = { x, y: this.c.ground(x, z), z, yaw: end ? Math.PI : 0 };
     this.safeSpot = { ...this.spawn };
-    this.bee = { ...this.spawn, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, grounded: true, flying: false, hearts, honey: this.def.dry ? 0 : clamp(honey, 20, 100), safe: 1, blind: 0, fast: 0, stung: 9, held: null };
+    this.bee = { ...this.spawn, pitch: 0, vx: 0, vy: 0, vz: 0, grounded: true, flying: false, hearts, honey: this.def.dry ? 0 : clamp(honey, 20, 100), safe: 1, blind: 0, fast: 0, stung: 9, held: null };
     for (const f of this.c.foes) this.addFoe(f.kind, f, f.zone, f.asleep ? 'sleep' : 'walk');
+    this.wild = def.wild ? new Wild(this, this.c, def.wild) : null;
   }
   get zones() { return this.c.zones; } get flowers() { return this.c.flowers; } get boxes() { return this.c.boxes; } get switches() { return this.c.switches; }
   get doors() { return this.c.doors; } get bouncers() { return this.c.bouncers; } get rings() { return this.c.rings; } get pads() { return this.c.pads; }
   get posts() { return this.c.posts; } get solids() { return this.c.solids; } get friends() { return this.c.friends; } get endZ() { return this.c.endZ; } get arena() { return this.c.arena; }
   get items() { return this.stuff.items; } get chest() { return this.stuff.chest; } get gear() { return this.stuff.gear; } get helpers() { return this.stuff.helpers; } get drops() { return this.stuff.drops; }
   get shapes() { return this.sculpt.shapes; } get ghost() { return this.sculpt.ghost; }
+  get animals() { return this.wild?.animals ?? NONE; } get gates() { return this.wild?.gates ?? NONE; }
   slice(z: number): Slice { return this.c.slice(z); }
   ground(x: number, z: number): number { return this.c.ground(x, z); }
   /** The zone where the bee is. */
   get zone(): number { const i = this.c.zones.findIndex((q) => this.bee.z > q.z1); return i < 0 ? this.c.zones.length - 1 : i; }
   /** Things to count for the display: what opens the next door. */
-  goal(): { icon: 'flower' | 'bear' | 'switch'; now: number; need: number } | null {
+  goal(): { icon: 'flower' | 'bear' | 'switch' | 'friend'; now: number; need: number } | null {
+    if (this.wild) return this.wild.friends();
     const d = this.c.doors.find((k) => !k.want && k.z < this.bee.z);
     if (!d || d.need === 'boss' || d.zone !== this.zone) return null;
     if (d.need === 'flowers') return { icon: 'flower', now: Math.min(d.count, this.zoneFlowers.get(d.zone) ?? 0), need: d.count };
@@ -86,6 +94,7 @@ export class World implements WorldView {
   burst(look: 'spark' | 'dust' | 'blood' | 'honey' | 'goo' | 'leaf' | 'star', at: Vec, up = 0): void { this.news.push({ type: 'burst', look, at: { x: at.x, y: at.y + up, z: at.z } }); }
   private lookTold = false;
   private talk(i: number): string {
+    if (this.def.wild) return i ? `joke${((this.def.wild.land * 4 + i) % JOKES) + 1}` : this.def.wild.land ? `world_${this.theme}` : 'wild';
     const kind = this.c.zones[i]!.kind, first = this.c.zones.findIndex((q) => q.kind === kind) === i, hint = HINT[kind];
     if (this.def.n === HOME_LEVEL) return HOME_HINT[i] ?? '';
     if (i === 0) return `world_${this.theme}`;
@@ -95,10 +104,13 @@ export class World implements WorldView {
     if (shape) return shape;
     return `joke${((this.def.n * 5 + i) % JOKES) + 1}`;
   }
+  /** Where each thief of the open world lives. */
+  private camps = new Map<number, { x: number; z: number }>();
   say(line: string): void { this.news.push({ type: 'say', line }); }
   addFoe(kind: FoeKind, at: Vec, zone: number, state: FoeState = 'walk', helper = false): Foe {
     const f: Foe = { id: this.id++, kind, state, x: at.x, y: at.y, z: at.z, yaw: Math.PI, t: this.rng() * 1.5, siren: false, vy: 0, zone, helper, sore: 0, mad: 0 };
     this.foes.push(f);
+    if (this.def.wild) this.camps.set(f.id, { x: at.x, z: at.z });
     return f;
   }
 
@@ -116,6 +128,7 @@ export class World implements WorldView {
     if (input.place && this.time - this.placedAt > 0.1) { this.placedAt = this.time; this.sculpt.put(input.place); }
     this.touchThings(dt);
     this.stuff.step(dt);
+    this.wild?.step(dt);
     this.sculpt.step(dt, input.wheel);
     this.moveBoxes(dt);
     this.runDoors(dt);
@@ -169,7 +182,7 @@ export class World implements WorldView {
     for (const s of this.c.solids) if (b.y < s.y + s.h) { const d = flat(b, s), r = s.r + B.radius; if (d < r && d > 0.001) { b.x = s.x + ((b.x - s.x) / d) * r; b.z = s.z + ((b.z - s.z) / d) * r; } }
     const s = this.c.slice(b.z);
     b.x = clamp(b.x, s.cx - s.half + B.radius, s.cx + s.half - B.radius);
-    const roof = Math.min(s.ceil - 1.6, s.floor + (this.fly ? B.ceiling : 99));
+    const roof = Math.min(s.ceil - 1.6, s.floor + (this.wild ? T.wild.sky : this.fly ? B.ceiling : 99));
     if (b.y > roof) { b.y = roof; b.vy = Math.min(0, b.vy); }
     const g = this.support(b.x, oldY, b.z);
     b.grounded = b.y <= g + 0.02;
@@ -264,8 +277,8 @@ export class World implements WorldView {
     if (this.time - this.honeyAt < 0.5) return;
     if (this.bee.honey < T.honey.cost) { this.sfx('empty'); return; }
     this.honeyAt = this.time; this.bee.honey -= T.honey.cost;
-    const t = this.aim();
-    this.shoot('honey', T.honey.speed, t && t.dist < 26 ? t.at : null, 3);
+    const t = this.aim(), pal = this.wild?.aim();
+    this.shoot('honey', T.honey.speed, t && t.dist < 26 ? t.at : pal ?? null, 3);
     this.sfx('blob');
   }
   /** The box that the bee can take now. */
@@ -325,10 +338,13 @@ export class World implements WorldView {
       if (Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z) > T.flower.reach) continue;
       this.takeFlower(f);
     }
-    for (const p of this.c.posts) if (!p.on && b.z < p.z + 1) { p.on = true; this.spawn = { x: p.x + 1.5, y: p.y, z: p.z + 1, yaw: 0 }; b.hearts = T.bee.hearts; this.sfx('checkpoint'); this.burst('spark', p, 1.5); }
+    if (this.wild) {
+      // Here a post is a place to rest, as often as the bee wants.
+      for (const p of this.c.posts) if (flat(p, b) < 3.2 && (!p.on || b.hearts < T.bee.hearts)) { p.on = true; this.spawn = { x: p.x + 1.5, y: this.c.ground(p.x + 1.5, p.z + 1), z: p.z + 1, yaw: b.yaw }; b.hearts = T.bee.hearts; this.sfx('checkpoint'); this.burst('spark', p, 1.5); }
+    } else for (const p of this.c.posts) if (!p.on && b.z < p.z + 1) { p.on = true; this.spawn = { x: p.x + 1.5, y: p.y, z: p.z + 1, yaw: 0 }; b.hearts = T.bee.hearts; this.sfx('checkpoint'); this.burst('spark', p, 1.5); }
     for (const r of this.c.rings) { r.used += dt; if (r.used > 1.5 && Math.hypot(r.x - eye.x, r.y - eye.y, r.z - eye.z) < 2.3) { r.used = 0; b.fast = T.bee.fastTime; b.honey = Math.min(100, b.honey + 2); this.score += 1; this.sfx('dash'); this.burst('spark', r); } }
     for (const m of this.c.bouncers) { m.t += dt; if (m.t > 0.3 && flat(m, b) < 1.7 && b.y < m.y + 0.9 && b.y > m.y - 0.4 && b.vy <= 0.5) { m.t = 0; b.vy = this.fly ? 17 : 12.5; b.grounded = false; this.jumpAt = this.groundAt = -9; this.sfx('jump', m); this.burst('star', m, 0.6); } }
-    this.c.friends.forEach((f, i) => { if (!f.said && b.z < f.z + 2) { f.said = true; const line = this.talk(i); if (line) this.say(line); } });
+    this.c.friends.forEach((f, i) => { if (!f.said && (this.wild ? flat(f, b) < 9 || i === 0 && this.time > 1.5 : b.z < f.z + 2)) { f.said = true; const line = this.talk(i); if (line) this.say(line); } });
     if (this.def.n === HOME_LEVEL && !this.lookTold && this.time > 5) { this.lookTold = true; this.say('look'); }
     for (const s of this.c.switches) {
       const door = this.c.doors[s.door]!;
@@ -362,6 +378,7 @@ export class World implements WorldView {
     if (f.state === 'sleep') { this.wake(f); return; }
     f.state = 'down'; f.t = 0; f.siren = false;
     if (byBee) this.beaten++;
+    if (f.loot) { this.bee.honey = Math.min(100, this.bee.honey + f.loot); f.loot = 0; this.burst('honey', f, 1.2); this.sfx('collect', f); }
     this.score += f.kind === 'baby' ? 3 : 5;
     this.sfx('enemyDown', f); this.burst('blood', f, 1);
     const q = this.c.zones[f.zone];
@@ -385,6 +402,10 @@ export class World implements WorldView {
       f.yaw = turn(f.yaw, want, dt * 5); f.x -= Math.sin(want) * speed * dt; f.z -= Math.cos(want) * speed * dt;
     };
     const ground = this.c.ground(f.x, f.z), bait = f.kind === 'bat' ? null : this.sculpt.lure(f);
+    // A thief with honey runs away from the bee. A thief without honey walks around its camp until it smells the bee.
+    const flees = !!f.loot && dist < 42, camp = this.camps.get(f.id), roams = !!camp && !near0(f, dist);
+    const away = (v: number) => walk({ x: f.x * 2 - b.x + Math.sin(f.id * 3) * 4, z: f.z * 2 - b.z }, v * V);
+    const stroll = () => { const k = Math.floor(this.time / 4 + f.id), g = { x: camp!.x + Math.cos(k * 2.4) * 7, z: camp!.z + Math.sin(k * 2.4) * 7 }; if (flat(g, f) > 1) walk(g, 1.6); };
     if (f.kind === 'bear') {
       switch (f.state) {
         case 'sleep':
@@ -392,13 +413,13 @@ export class World implements WorldView {
           break;
         case 'walk':
           // Honey smells better than a bee.
-          if (bait) { if (flat(bait, f) > 1.9) walk(bait, T.bear.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); } } else if (near && (dist < T.bear.sight || q.kind === 'siren')) { walk(b, T.bear.speed * V * (f.mad > 0 ? T.bear.rage : 1)); this.weave(f, dist, dt); if (dist < T.bear.hopRange && f.t > 0.4) { this.set(f, 'crouch'); this.sfx('crouch', f); } }
+          if (flees) away(T.wild.flee); else if (bait) { if (flat(bait, f) > 1.9) walk(bait, T.bear.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); } } else if (near && (dist < T.bear.sight || q.kind === 'siren')) { walk(b, T.bear.speed * V * (f.mad > 0 ? T.bear.rage : 1)); this.weave(f, dist, dt); if (dist < T.bear.hopRange && f.t > 0.4) { this.set(f, 'crouch'); this.sfx('crouch', f); } } else if (roams) stroll();
           break;
         case 'crouch': f.yaw = turn(f.yaw, yawTo(b.x - f.x, b.z - f.z), dt * 5); if (f.t > T.bear.crouch * W) { this.set(f, 'hop'); f.vy = this.theme === 'moon' ? 9 : 5.5; } break;
         case 'hop': {
           const g = this.theme === 'moon' ? 14 : 18;
           f.vy -= g * dt; f.y += f.vy * dt; f.x -= Math.sin(f.yaw) * 6.5 * V * dt; f.z -= Math.cos(f.yaw) * 6.5 * V * dt;
-          if (dist < T.bear.hit && Math.abs(b.y - f.y) < 1.7) this.hurt(T.bear.damage, f, true);
+          if (dist < T.bear.hit && Math.abs(b.y - f.y) < 1.7) { if (this.hurt(T.bear.damage, f, !this.wild)) this.wild?.rob(f); }
           if (f.y <= ground && f.vy < 0) { this.land(f, dist); this.sfx('stomp', f); this.burst('dust', f); if (dist < 8) this.news.push({ type: 'shake', power: 0.25 }); }
           break;
         }
@@ -408,25 +429,25 @@ export class World implements WorldView {
       if (f.state !== 'hop') f.y = ground;
     } else {
       const baby = f.kind === 'baby', S = baby ? T.baby : T.bat;
-      const height = this.c.slice(f.z).floor + (baby ? 1.2 : 3.4) + Math.sin(this.time * 2.3 + f.id) * 0.35;
+      const height = (this.wild ? ground : this.c.slice(f.z).floor) + (baby ? 1.2 : 3.4) + Math.sin(this.time * 2.3 + f.id) * 0.35;
       if (f.state === 'stuck') { f.y = Math.max(ground, f.y - 9 * dt); if (f.t > T.honey.hold) this.set(f, 'walk'); } else if (f.state !== 'down') {
         const goalY = bait ? bait.y + 1.1 : baby && dist < 8 ? clamp(b.y + 0.4, ground + 0.3, ground + 9) : Math.max(height, baby ? 0 : Math.min(b.y + 1, height + 4));
         f.y += clamp(goalY - f.y, -3.5 * dt, 3.5 * dt);
-        if (bait && f.state === 'walk') {
+        if (flees && f.state === 'walk') away(T.wild.flee + 0.6); else if (bait && f.state === 'walk') {
           if (flat(bait, f) > 1.4) walk(bait, S.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); }
         } else if (near && dist < S.sight) {
           f.yaw = turn(f.yaw, yawTo(b.x - f.x, b.z - f.z), dt * 4);
           if (baby) {
             if (f.state === 'rest') { f.x += Math.sin(f.yaw) * 3 * dt; f.z += Math.cos(f.yaw) * 3 * dt; if (f.t > 1.3) this.set(f, 'walk'); } else {
               walk(b, S.speed * V);
-              if (Math.hypot(dist, b.y + 0.6 - f.y) < 1.1) { this.hurt(S.damage, f); this.set(f, 'rest'); }
+              if (Math.hypot(dist, b.y + 0.6 - f.y) < 1.1) { if (this.hurt(S.damage, f)) this.wild?.rob(f); this.set(f, 'rest'); }
             }
           } else if (f.state === 'walk') {
             const away = dist - T.bat.keep, side = f.id % 2 ? 1 : -1, a = f.yaw;
             f.x += (-Math.sin(a) * clamp(away, -1, 1) + Math.cos(a) * 0.5 * side) * S.speed * V * dt; f.z += (-Math.cos(a) * clamp(away, -1, 1) - Math.sin(a) * 0.5 * side) * S.speed * V * dt;
             if (f.t > T.bat.pause && !this.blocked(f.z)) { this.set(f, 'screech'); this.sfx('screech', f); }
           } else if (f.state === 'screech' && f.t > T.bat.screech * W) { this.enemyShot('goo', { x: f.x, y: f.y + 0.6, z: f.z }, T.bat.goo * V, 0); this.set(f, 'walk'); }
-        }
+        } else if (roams && f.state === 'walk') stroll();
       } else f.y = Math.max(ground, f.y - 8 * dt);
     }
     for (const o of this.foes) if (o !== f && o.state !== 'down' && f.state !== 'down') { const d = flat(o, f); if (d < 2.2 && d > 0.01) { f.x += ((f.x - o.x) / d) * dt * 2.5; f.z += ((f.z - o.z) / d) * dt * 2.5; } }
@@ -470,6 +491,7 @@ export class World implements WorldView {
     const A = this.c.arena, b = this.bee;
     if (this.phase === 'way') {
       if (!this.def.boss) {
+        if (this.wild) return;
         if (b.z < this.c.endZ + 7) { this.phase = 'done'; this.sfx('win'); this.news.push({ type: 'won' }); }
         return;
       }
@@ -598,6 +620,7 @@ export class World implements WorldView {
         return !out;
       }
       if (s.kind === 'sting') { if (hit) { if (hit.foe) this.shotFoe(hit.foe); else this.hitBoss(s); return false; } if (out) this.burst('dust', s); return !out; }
+      if (s.kind === 'honey' && this.wild?.feed(s, out ? T.honey.splash : 1.3)) { this.burst('honey', s); this.sfx('splat', s); return false; }
       if (!hit && !out) return true;
       this.burst('honey', s); this.sfx('splat', s);
       for (const t of this.targets()) if (Math.hypot(t.at.x - s.x, t.at.y - s.y, t.at.z - s.z) < t.r + T.honey.splash) {

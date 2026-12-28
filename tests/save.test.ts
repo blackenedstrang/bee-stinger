@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_LEVEL, levelsDone, OLD_SAVE_KEY, SAVE_KEY, SaveStore, STATS_KEY, freshSave, isEndlessOpen, isLevelOpen, readSave } from '../src/core/save';
+import { HOME_LEVEL, levelsDone, OLD_SAVE_KEY, readWild, SAVE_KEY, SaveStore, STATS_KEY, freshSave, isEndlessOpen, isLevelOpen, readSave } from '../src/core/save';
 import { noStats } from '../src/core/stats';
 
 const memory = (start: Record<string, string> = {}) => {
@@ -95,6 +95,15 @@ describe('save', () => {
     expect([st.data.began, st.data.finished, st.data.honey, levelsDone(st.data)]).toEqual([true, 0, 44, 1]);
     // A save from before this level: who finished another level has left the hive.
     expect([readSave('{"v":2,"finished":3}').began, readSave('{"v":2,"finished":0}').began]).toEqual([true, false]);
+  });
+  it('keeps the friends of the open world, reads only good ones, and deletes them with the progress', () => {
+    const mem = new Map<string, string>(), disk = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    const st = new SaveStore(disk), pip = { key: '0:3', kind: 'fox', name: 'Pip' } as const, coco = { key: '2:1', kind: 'frog', name: 'Coco' } as const;
+    st.befriend(pip); st.befriend(coco); st.befriend(pip); st.visit(2);
+    expect(new SaveStore(disk).wild).toEqual({ land: 2, pals: [coco, pip] });
+    expect(readWild('{"land":-3,"pals":[null,{"key":"0:1","kind":"dragon","name":"X"},{"key":"<b>","kind":"fox","name":"X"},{"key":"0:3","kind":"fox","name":"Pip"},{"key":"0:3","kind":"fox","name":"Pip"}]}')).toEqual({ land: 0, pals: [pip] });
+    expect([readWild(null), readWild('oh no'), readWild('5')]).toEqual(Array(3).fill({ land: 0, pals: [] }));
+    st.reset(); expect(new SaveStore(disk).wild).toEqual({ land: 0, pals: [] });
   });
   it('stores only a better endless score', () => {
     const st = new SaveStore(memory());

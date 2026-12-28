@@ -19,6 +19,11 @@ export const T = {
     step: { cost: 10, life: 18, ahead: 3.3, w: 2.8, h: 1.3, d: 2.8 },
     bear: { cost: 20, life: 14, ahead: 4.5, w: 1.5, h: 1.8, d: 1.5 },
   },
+  /**
+   * The open world. `sky`: how high the bee can fly. `meet`: seconds near an animal until it is a friend. `calm`: a bee that is faster scares shy animals.
+   * `steal`: honey that a thief takes. `bloom`, `back`: seconds until flowers and thieves come back. `gift`, `brave`: how often friends help.
+   */
+  wild: { half: 72, long: 300, sky: 26, animals: 10, near: 4.6, meet: 1.5, calm: 7.5, points: 10, steal: 15, flee: 6.6, bloom: 40, back: 22, gift: 30, brave: 7 },
 } as const;
 export type Mode = 'normal' | 'hard';
 /** `hops`: how many times a bear hops before it rests. */

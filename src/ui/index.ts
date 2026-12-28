@@ -25,10 +25,10 @@ export interface HudState {
   honeyOn: boolean;
   /** False makes the Honey button grey. */
   honeyReady: boolean;
-  goal: { icon: 'flower' | 'bear' | 'switch'; now: number; need: number } | null;
+  goal: { icon: 'flower' | 'bear' | 'switch' | 'friend'; now: number; need: number } | null;
   boss: { name: string; now: number; max: number } | null;
   canFly: boolean;
-  /** Only in endless mode. */
+  /** Only in the open world. */
   score: number | null;
 }
 export interface StoryPage { art: string[]; line: string }    // line is an id in LINES
@@ -36,7 +36,7 @@ export interface UiActions {
   /** From the title page, after the difficulty is chosen. Goes to the hive. */
   play(): void;
   playLevel(n: number): void;
-  playEndless(): void;
+  playWild(): void;
   pause(): void;
   /** The page is already back when this is called. */
   resume(): void;
@@ -157,7 +157,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
 
   /** Changes the page. The controls let go, and a running story ends. */
   function go(next: Screen, page: HTMLElement | null): void {
-    // A thumb that stays on the stick keeps its hold from one endless round to the next.
+    // A thumb that stays on the stick keeps its hold from one land of the open world to the next.
     if (next !== screen || !playing(next)) pad.release();
     story?.cancel();
     story = null;
@@ -199,7 +199,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     shown = JSON.stringify(store.data);
     go('levels', levelsPage(store.data, {
       level: (n) => actions.playLevel(n),
-      endless: () => actions.playEndless(),
+      wild: () => actions.playWild(),
       mode: (m) => { store.data.mode = m; store.write(); },
       settings: showSettings,
       best: () => showBoard(store.data.mode),

@@ -26,7 +26,7 @@ export function cushion(at: V3, edge: readonly (readonly [number, number])[], de
   }
   return m;
 }
-const heart = (r: number): [number, number][] => Array.from({ length: 26 }, (_, i): [number, number] => { const t = -(i / 26) * PI * 2; return [(16 * sin(t) ** 3 * r) / 17, ((13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t) + 2) * r) / 17]; });
+export const heart = (r: number): [number, number][] => Array.from({ length: 26 }, (_, i): [number, number] => { const t = -(i / 26) * PI * 2; return [(16 * sin(t) ** 3 * r) / 17, ((13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t) + 2) * r) / 17]; });
 /** Straight on top and a point below, like the shield of a knight. */
 const shield = (r: number): [number, number][] => ([[0, -1.15], [0.45, -0.8], [0.78, -0.3], [0.88, 0.3], [0.86, 0.82], [0.45, 0.88], [0, 1.02], [-0.45, 0.88], [-0.86, 0.82], [-0.88, 0.3], [-0.78, -0.3], [-0.45, -0.8]] as const).map(([x, y]) => [x * r, y * r]);
 

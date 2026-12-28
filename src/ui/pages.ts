@@ -85,7 +85,7 @@ export function modePage(pick: (m: DifficultyMode) => void): HTMLElement {
 
 export interface LevelsActions {
   level(n: number): void;
-  endless(): void;
+  wild(): void;
   mode(m: DifficultyMode): void;
   settings(): void;
   best(): void;
@@ -116,17 +116,17 @@ export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
     b.setAttribute('aria-label', `Level ${placeOf(n)}, ${name}, ${state}`);
     return b;
   });
-  const endlessOpen = isEndlessOpen(save);
-  const endless = button(`level-endless ${endlessOpen ? 'open' : 'locked'}`, 'level-endless', () => on.endless(),
-    endlessOpen ? h('span', 'loop', '∞') : pic('ui_lock', 'lock'),
-    h('span', '', 'Endless', endlessOpen && save.endlessBest > 0 ? h('small', '', `Your best: ${save.endlessBest}`) : null),
-  );
-  endless.disabled = !endlessOpen;
+  const free = isEndlessOpen(save);
+  // The test id is from the time when this was the endless mode.
+  const wild = button(`level wild ${free ? 'open' : 'locked'}`, 'level-endless', () => on.wild(),
+    free ? pic('ui_friend', 'paw') : pic('ui_lock', 'lock'), h('span', 'world', 'Open World', free && save.endlessBest > 0 ? h('small', '', `Your best: ${save.endlessBest}`) : null));
+  wild.disabled = !free;
+  wild.setAttribute('aria-label', `Open World, ${free ? 'open' : 'locked'}`);
 
   return h('section', 'page levels',
     h('header', '', modeSwitch(save.mode, on.mode), h('h2', 'ribbon', 'Levels'), h('div', 'round-pair', hatButton(save, on.hats), button('round gear', 'settings', () => on.settings(), pic('ui_gear')))),
-    h('div', 'level-grid', ...cards),
-    h('footer', '', endless, bestButton(() => on.best()), button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'To the hive')),
+    h('div', 'level-grid', ...cards, wild),
+    h('footer', '', bestButton(() => on.best()), button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'To the hive')),
   );
 }
 

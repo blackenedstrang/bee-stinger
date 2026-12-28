@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST, PLACES } from '../../src/sim/items';
-import { endlessLevel, LEVELS } from '../../src/sim/levels';
+import { LEVELS } from '../../src/sim/levels';
+import { landLevel } from '../../src/sim/wild';
 import { createRobot } from '../../src/sim/robot';
 import { T } from '../../src/sim/tuning';
 import { LINES } from '../../src/audio/lines';
@@ -74,10 +75,8 @@ describe('the places of the items', () => {
       expect([w.phase, w.deaths], d.name).toEqual(['done', 0]);
     }
   }, 60_000);
-  it('the endless mode has items in each round, but no key and no chest', () => {
-    const seen = new Set<string>();
-    for (let lap = 0; lap < 40; lap++) { const w = new World(endlessLevel(3, lap)); expect(w.items.length).toBeGreaterThan(1); expect(w.chest).toBe(null); for (const i of w.items) seen.add(i.kind); }
-    expect([...seen].sort()).toEqual(['bubble', 'gold', 'heart', 'magnet', 'shield', 'super', 'whistle']);
+  it('each land of the open world has items, a key, and a chest', () => {
+    for (let land = 0; land < 12; land++) { const w = new World(landLevel({ land, from: 'start', pals: [] })), kinds = new Set(w.items.map((i) => i.kind)); expect([...kinds].sort()).toEqual(['gold', 'heart', 'key', 'magnet', 'shield', 'super', 'whistle']); expect(w.chest).not.toBe(null); }
   });
 });
 

@@ -52,7 +52,7 @@ function statsBox(online: Online, save: SaveData): HTMLElement {
   const tiles: [string, string | number, string][] = [
     ['finished', `${levelsDone(save)} of ${LEVEL_COUNT + 1}`, 'Levels finished'], ['won', s.won, 'Levels won'], ['honey', Math.round(save.honey), 'Honey now'],
     ['bears', s.bears, 'Bears stung'], ['bosses', s.bosses, 'Bosses beaten'], ['time', time(s.seconds), 'Time played'],
-    ['normal', s.normal || '–', 'Best Endless, Normal'], ['hard', s.hard || '–', 'Best Endless, Hard'], ['round', s.round || '–', 'Highest Endless round'],
+    ['normal', s.normal || '–', 'Best Open World, Normal'], ['hard', s.hard || '–', 'Best Open World, Hard'], ['round', s.round || '–', 'Most lands in one trip'],
   ];
   const box = h('div', 'stats', ...tiles.map(([id, value, label]) => {
     const v = h('b', '', String(value));
@@ -75,10 +75,10 @@ export function boardPage(on: { mode: DifficultyMode; online: Online; load(m: Di
     // The player can touch the other mode before the answer comes.
     if (mine !== asked) return;
     if (!board) { tell('The list is on the internet, and the bees cannot get there now. You can still play. Look again later!', 'bee_idle'); return; }
-    if (!board.top.length) { tell('Nobody is in this list yet. Play Endless and be the first bee!', 'bee_idle'); return; }
+    if (!board.top.length) { tell('Nobody is in this list yet. Play in the Open World and be the first bee!', 'bee_idle'); return; }
     const list = h('ol', 'best-list', ...board.top.map(line));
     const own = board.me && !board.top.some((r) => r.me) ? h('ol', 'best-list own', line(board.me)) : null;
-    box.replaceChildren(list, own ?? (board.me ? '' : h('p', 'note', 'Play Endless, and your bee gets a place here.')));
+    box.replaceChildren(list, own ?? (board.me ? '' : h('p', 'note', 'Play in the Open World, and your bee gets a place here.')));
     box.querySelectorAll<HTMLElement>('.who').forEach(fit);
   };
   const showStats = () => {

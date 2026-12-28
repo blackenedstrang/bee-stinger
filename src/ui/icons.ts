@@ -15,6 +15,8 @@ export const ICONS: Record<string, string> = {
     `<path d="M27 24 V46 M36 23 V47" fill="none" stroke="#3b2314" stroke-width="5"/><circle cx="50" cy="26" r="2.5" fill="#ff5a45"/>`),
   // The box flies away.
   ui_throw: svg(`${box(29, 7, 0.95)}<path d="M6 58 C10 40 18 30 28 26 M14 60 C18 48 24 42 33 39 M4 44 C6 34 10 28 16 22" fill="none" ${O}/>`),
+  // A paw with a heart.
+  ui_friend: svg(`<path d="M32 58 C12 46 8 34 15 27 C21 21 29 24 32 31 C35 24 43 21 49 27 C56 34 52 46 32 58 Z" fill="#ff5f7a" ${O}/><ellipse cx="14" cy="17" rx="5" ry="7" fill="#ffd34d" ${O}/><ellipse cx="32" cy="11" rx="5.5" ry="7.5" fill="#ffd34d" ${O}/><ellipse cx="50" cy="17" rx="5" ry="7" fill="#ffd34d" ${O}/>`),
   ui_switch: svg(`<path d="M32 40 L45 14" fill="none" stroke="#3b2314" stroke-width="10" stroke-linecap="round"/><path d="M32 40 L45 14" fill="none" stroke="#d9d4e8" stroke-width="4" stroke-linecap="round"/>` +
     `<circle cx="47" cy="12" r="9" fill="#ff5a45" ${O}/><path d="M8 54 C8 40 16 34 32 34 C48 34 56 40 56 54 Z" fill="#8d86a8" ${O}/>`),
   ui_pot: svg(`<path d="M16 16 H48 L46 22 C56 28 58 44 50 54 C44 60 20 60 14 54 C6 44 8 28 18 22 Z" fill="#c96f3b" ${O}/>` +
