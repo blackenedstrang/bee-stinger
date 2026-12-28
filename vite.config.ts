@@ -50,7 +50,8 @@ const online: Plugin = {
 
 export default defineConfig({
   base: './',
-  build: { target: 'es2022', chunkSizeWarningLimit: 2500, assetsInlineLimit: 0 },
+  // No source maps: they would put the source with all comments on the web page.
+  build: { sourcemap: false, target: 'es2022', chunkSizeWarningLimit: 2500, assetsInlineLimit: 0 },
   define: { __VERSION__: JSON.stringify(short), __OLD_VERSIONS__: JSON.stringify(old) },
   plugins: [offline(), online, { name: 'version', transformIndexHtml: (html) => html.replace('%VERSION%', `v${short}`) }],
 });

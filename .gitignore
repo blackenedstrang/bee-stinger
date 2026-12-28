@@ -70,6 +70,11 @@ web_modules/
 .env.*
 !.env.example
 
+# Secrets of wrangler for local work, and keys
+.dev.vars*
+*.pem
+*.key
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache
