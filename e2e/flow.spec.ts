@@ -115,7 +115,7 @@ test('pause, go on, start again, and fly home', async ({ page }) => {
 });
 
 test('settings stay after a restart, and all levels open with the switch', async ({ page }) => {
-  await openGame(page, save(0));
+  await openGame(page, save(0, { began: true }));
   await toHive(page);
   for (let i = 0; i < 2; i++) if (await page.getByTestId('story').isVisible()) { await page.waitForTimeout(500); await page.getByTestId('story').tap(); }
   await page.getByTestId('levels').tap();
