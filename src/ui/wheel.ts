@@ -1,7 +1,7 @@
 /** The wheel of honey shapes. It opens around the thumb that holds the Honey button. Slide to a picture and let go. */
 import type { ShapeKind } from '../sim/types';
 import { h } from './dom';
-import { WHEEL, wheelAt } from './logic';
+import { shapeUnder, WHEEL, wheelAt } from './logic';
 import { picture } from './pictures';
 
 const NAMES: Record<ShapeKind, string> = { wall: 'Wall', step: 'Step', bear: 'Honey bear' };
@@ -10,6 +10,8 @@ export interface Wheel {
   el: HTMLElement;
   open(x: number, y: number): void;
   /** The finger moved. */
+  /** A tap without a slide: only the picture itself counts. */
+  tap(x: number, y: number): void;
   move(x: number, y: number): void;
   /** The same, seen from the middle of the wheel: a caught mouse has no place on the screen. */
   push(x: number, y: number): void;
@@ -52,6 +54,7 @@ export function createWheel(costs: Record<ShapeKind, number>, size: () => { widt
       el.hidden = false;
     },
     move(x, y) { choose(wheelAt(x - cx, y - cy)); },
+    tap(x, y) { choose(shapeUnder(x - cx, y - cy)); },
     push(x, y) { choose(wheelAt(x, y)); },
     pick(kind) { choose(kind); },
     close() { el.hidden = true; choose(null); },

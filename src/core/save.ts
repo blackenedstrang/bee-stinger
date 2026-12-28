@@ -1,4 +1,5 @@
 /** Progress and settings on the device. No DOM and no game imports, so tests run it in Node. */
+import type { Pal } from '../sim/types';
 import { addStats, noStats, readStats, type Stats } from './stats';
 
 import { readView, type ViewName } from './views';
@@ -10,7 +11,18 @@ export const SAVE_KEY = 'bee-stinger-save-v2';
 export const STATS_KEY = 'bee-stinger-stats-v1';
 /** The hats have one too, for the same reason. This key is the true one, the save only has a copy. */
 export const HATS_KEY = 'bee-stinger-hats-v1';
+/** The friends of the open world, and the land where the bee is. Only on this device. */
+export const WILD_KEY = 'bee-stinger-wild-v1';
 export const LEVEL_COUNT = 10;
+/**
+ * The first level of the story: the way out of the beehive. It came later than the other ten, so it has the number 11 in the code.
+ * In this way all saves, the hats, the server, and the old versions keep their numbers. The player sees it as level 1, see `placeOf`.
+ */
+export const HOME_LEVEL = 11;
+/** The number that the player sees on a level: the beehive is 1, the Flower Meadow is 2, and so on. */
+export const placeOf = (n: number): number => (n === HOME_LEVEL ? 1 : n + 1);
+/** The level after this one, or null after the last one. */
+export const levelAfter = (n: number): number | null => (n === HOME_LEVEL ? 1 : n < LEVEL_COUNT ? n + 1 : null);
 /** Hat numbers go up to here. A newer version can have more hats than this one, and they stay in the save. */
 export const HAT_MOST = 99;
 
@@ -35,6 +47,8 @@ export interface SaveData {
   v: 2;
   /** Highest finished story level, 0 to 10. */
   finished: number;
+  /** The bee found the way out of the hive (HOME_LEVEL). Only on this device: a player who finished another level has done it too. */
+  began: boolean;
   openAll: boolean;
   honey: number;
   mode: DifficultyMode;
@@ -48,7 +62,7 @@ export interface SaveData {
 
 export function freshSave(): SaveData {
   return {
-    v: 2, finished: 0, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, hats: [], hat: 0,
+    v: 2, finished: 0, began: false, openAll: false, honey: 0, mode: 'normal', endlessBest: 0, hats: [], hat: 0,
     settings: { blood: true, music: true, sound: true, captions: true, look: 1, swapY: false, view: 'eyes' },
   };
 }
@@ -72,6 +86,7 @@ export function readSave(text: string | null): SaveData {
   return {
     v: 2,
     finished: Math.floor(num(o.finished, 0, LEVEL_COUNT, 0)),
+    began: bool(o.began, false) || num(o.finished, 0, LEVEL_COUNT, 0) >= 1,
     openAll: bool(o.openAll, false),
     honey: num(o.honey, 0, 100, 0),
     mode: o.mode === 'hard' ? 'hard' : 'normal',
@@ -86,13 +101,29 @@ export function readSave(text: string | null): SaveData {
   };
 }
 
+export interface WildSave { land: number; pals: Pal[] }
+/** One of each animal can be a friend, and nobody has more than this. */
+const PALS_MOST = 600, PAL_KINDS = ['bunny', 'fox', 'hedgehog', 'deer', 'frog', 'turtle', 'penguin', 'bird'];
+export function readWild(text: string | null): WildSave {
+  let o: { land?: unknown; pals?: unknown } = {};
+  try { o = (JSON.parse(text ?? '{}') ?? {}) as typeof o; } catch { /* unreadable */ }
+  const seen = new Set<string>(), pals: Pal[] = [];
+  for (const p of (Array.isArray(o.pals) ? o.pals : []) as (Partial<Pal> | null)[]) {
+    if (!p || typeof p.key !== 'string' || !/^\d{1,4}:\d{1,2}$/.test(p.key) || seen.has(p.key) || !PAL_KINDS.includes(p.kind as string) || typeof p.name !== 'string') continue;
+    seen.add(p.key); pals.push({ key: p.key, kind: p.kind!, name: p.name.slice(0, 20) });
+  }
+  return { land: Math.floor(num(o.land, 0, 999, 0)), pals: pals.slice(-PALS_MOST) };
+}
+
 /** The first start of version 2 takes over the settings and the difficulty of version 1. The levels are new. */
 export function takeOver(oldText: string | null): SaveData {
   const old = readSave(oldText);
   return { ...freshSave(), mode: old.mode, settings: old.settings };
 }
 
-export const isLevelOpen = (s: SaveData, n: number): boolean => s.openAll || n <= s.finished + 1;
+export const isLevelOpen = (s: SaveData, n: number): boolean => s.openAll || n === HOME_LEVEL || n <= s.finished + 1;
+/** How many levels of the story are done, with the beehive. */
+export const levelsDone = (s: SaveData): number => s.finished + (s.began ? 1 : 0);
 export const isEndlessOpen = (s: SaveData): boolean => s.openAll || s.finished >= LEVEL_COUNT;
 
 /** The storage can be full or blocked, for example in a private tab. The game then goes on without saving. */
@@ -108,6 +139,8 @@ export class SaveStore {
   readonly hatsLost: boolean;
   /** How many times the progress was deleted when these hats were stored. src/online/sync.ts sets it. */
   hatsGen = 0;
+  /** Where the bee is in the open world, and who its friends are. The newest friend is the last one. */
+  wild: WildSave;
   private counts: Stats;
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
     const read = (key: string): string | null => {
@@ -126,6 +159,7 @@ export class SaveStore {
       this.data.hat = this.data.hats.includes(own.hat as number) ? (own.hat as number) : 0;
       this.hatsGen = num(own.gen, 0, 1e6, 0);
     }
+    this.wild = readWild(read(WILD_KEY));
     this.counts = noStats();
     this.statsLost = this.storedStats() === null;
   }
@@ -152,6 +186,10 @@ export class SaveStore {
     this.data.hat = this.data.hats.includes(hat) ? hat : 0;
     try { this.storage?.setItem(HATS_KEY, JSON.stringify({ hats: this.data.hats, hat: this.data.hat, gen: this.hatsGen })); } catch { /* the hats stay until the page closes */ }
   }
+  private keepWild(): void { try { this.storage?.setItem(WILD_KEY, JSON.stringify(this.wild)); } catch { /* the friends stay until the page closes */ } }
+  /** A new friend. The game shows the newest ones next to the bee. */
+  befriend(p: Pal): void { this.wild.pals = [...this.wild.pals.filter((q) => q.key !== p.key), p].slice(-PALS_MOST); this.keepWild(); }
+  visit(land: number): void { this.wild.land = land; this.keepWild(); }
   /** The bee found a hat, and it puts it on. False if it had this hat before. */
   findHat(n: number): boolean {
     const isNew = !this.data.hats.includes(n);
@@ -168,8 +206,9 @@ export class SaveStore {
     return done;
   }
   finishLevel(n: number, honey: number): void {
-    this.data.finished = Math.max(this.data.finished, n);
-    this.data.honey = honey;
+    this.data.began = true;
+    // In the beehive there is no honey, so the honey of the player stays as it is.
+    if (n !== HOME_LEVEL) { this.data.finished = Math.max(this.data.finished, n); this.data.honey = honey; }
     this.write();
   }
   endlessScore(score: number): boolean {
@@ -182,6 +221,7 @@ export class SaveStore {
   reset(): void {
     this.data = { ...freshSave(), settings: this.data.settings, mode: this.data.mode };
     this.stats = noStats();
+    this.wild = { land: 0, pals: [] }; this.keepWild();
     this.write();
   }
 }

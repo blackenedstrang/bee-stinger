@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isCode } from '../../src/online/code';
-import worker, { type Limiter } from '../../src/server/worker';
+import worker, { networkOf, type Limiter } from '../../src/server/worker';
 import { cloud, DEVICE, news, OTHER, server } from './helpers';
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -233,6 +233,8 @@ describe('API: bad calls and missing parts', () => {
     expect([...r.headers.keys()].filter((k) => k.startsWith('access-control'))).toEqual([]);
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(r.headers.get('strict-transport-security')).toMatch(/^max-age=/);
+    expect(r.headers.get('cross-origin-resource-policy')).toBe('same-origin');
   });
   it('answers 503 without a database or with a broken one, and tells nothing about it', async () => {
     const log = vi.spyOn(console, 'log'), err = vi.spyOn(console, 'error');
@@ -265,6 +267,16 @@ describe('API: bad calls and missing parts', () => {
     const r = [];
     for (let i = 0; i < 5; i++) r.push((await s.call('POST', '/api/recover', { ...news() }, 'BEE-AAAA-AAAA-AAAA')).status);
     expect(r).toEqual([401, 401, 401, 429, 429]);
+  });
+  it('counts all IPv6 addresses of one connection together', async () => {
+    const keys = new Set<string>(), s = await server({ LIMIT_CALLS: { limit: async ({ key }) => { keys.add(key); return { success: true }; } } });
+    const look = (ip: string) => s.call('GET', '/api/scores?mode=normal', undefined, null, { 'cf-connecting-ip': ip });
+    for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2:ffff:1:2:3', '2001:0DB8:0001:0002::9']) await look(ip);
+    expect(keys.size).toBe(1);
+    await look('2001:db8:1:3::1');
+    expect(keys.size).toBe(2);
+    expect(['2001:db8::1', '::1', '1:2:3:4:5:6:7::', '::ffff:203.0.113.77', '203.0.113.77', ''].map(networkOf))
+      .toEqual(['2001:db8:0:0', '0:0:0:0', '1:2:3:4', '203.0.113.77', '203.0.113.77', '']);
   });
   it('works with a limiter that fails', async () => {
     const s = await server({ LIMIT_CALLS: { limit: async () => { throw new Error('down'); } } });

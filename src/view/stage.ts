@@ -9,6 +9,7 @@ import { CameraRig, FOV, hiveRoom, levelRoom, type Room } from './camera';
 import type { Body, Model, Pose, Scenery } from './contract';
 import { Effects } from './effects';
 import type { Extras } from './extras';
+import { makeAnimal, makeGate, makeLove } from './models/animals';
 import { makeBee, makeBody, makeBoss, makeFoe } from './models';
 import { makeBouncer, makeBox, makeDoor, makeFlower, makeLever, makePad, makePlate, makePost, makeRing, makeShot } from './props';
 import { floorUnder, OwnBee } from './own';
@@ -39,6 +40,7 @@ export class Stage {
   /** The enemy that the next sting goes to. The bee lifts the stinger then. */
   target: ReturnType<World['aim']> = null;
   private boss: Walker | null = null;
+  private animals = new Map<unknown, ReturnType<typeof makeAnimal>>(); private gates: ReturnType<typeof makeGate>[] = []; private love = makeLove();
   private shots = new Map<number, ReturnType<typeof makeShot>>();
   private spare = new Map<string, ReturnType<typeof makeShot>[]>();
   private pose: Pose = { state: 'walk', t: 0, time: 0, speed: 0, flash: 0 };
@@ -73,6 +75,7 @@ export class Stage {
     this.ready.clear(); this.target = null; this.own.clear(); this.rig.jump(); this.side = new SideSteer(); this.shadows.count = 0;
     this.foes.clear(); this.shots.clear(); this.spare.clear(); this.boss = null; this.every = []; this.near = []; this.world = null; this.hive = null;
     this.effects.clear();
+    for (const g of this.gates) g.dispose(); this.gates = []; this.animals.clear();
     this.scene.clear();
     this.scene.add(this.camera, this.effects.mesh, this.shadows, this.own.root);
   }
@@ -134,10 +137,15 @@ export class Stage {
     w.friends.forEach((f, i) => {
       const bee = this.put(makeBee(i % 4 === 3 ? 'sleepy' : 'worker'), f, 55), own: Pose = { state: 'wait', t: 0, time: 0, speed: 0, flash: 0 };
       if (i % 4 !== 3) this.extras?.dress(bee.root, i);
-      V.push((time) => { if (Math.abs(f.z - w.bee.z) > 60) return; bee.root.position.y = f.y + Math.sin(time * 1.8 + i) * 0.25; bee.root.rotation.y = Math.atan2(-(w.bee.x - f.x), -(w.bee.z - f.z)); own.time = time + i; bee.pose(own); });
+      V.push((time) => { if (!bee.root.visible) return; bee.root.position.y = f.y + Math.sin(time * 1.8 + i) * 0.25; bee.root.rotation.y = Math.atan2(-(w.bee.x - f.x), -(w.bee.z - f.z)); own.time = time + i; bee.pose(own); });
     });
     for (const kind of ['bear', 'bat', 'baby'] as const) { const m = makeFoe(kind, w.theme); m.root.position.set(0, -50, 0); this.scene.add(m.root); this.ready.set(kind, m); }
-    this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
+    if (w.def.boss) this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
+    if (w.def.wild) {
+      for (const a of w.animals) { const p = makeAnimal(a.kind); this.animals.set(a, p); this.scene.add(p.root); }
+      for (const g of w.gates) { const p = this.put(makeGate(g.theme), g, 400); this.gates.push(p); V.push((time) => p.set(time, w.bee.z > g.z)); }
+      this.scene.add(this.love.root);
+    }
     this.extras?.showWorld(this.scene, w);
   }
   /** Compiles all materials before the first picture, so that the game does not stop in the middle of a fight. */
@@ -218,7 +226,9 @@ export class Stage {
     if (!bee) return;
     const time = (w ?? this.hive)!.time;
     for (const f of this.every) f(time);
-    if (w) for (const q of this.near) q.root.visible = Math.abs(q.root.position.z - bee.z) < q.far;
+    // A level is a long way, so only the way counts. The open world is wide, and there the distance counts.
+    const wide = !!w?.def.wild, away = (p: { x: number; z: number }) => (wide ? Math.hypot(p.x - bee.x, p.z - bee.z) : Math.abs(p.z - bee.z));
+    if (w) for (const q of this.near) q.root.visible = away(q.root.position) < (wide ? Math.min(q.far, q.far > 130 ? q.far : 60) : q.far);
     this.look(bee, dt, time);
     if (w) this.drawWorld(w, dt, time);
     else if (this.rig.outside) { this.shadows.setMatrixAt(0, this.m.makeScale(0.6, 1, 0.6).setPosition(bee.x, 0.05, bee.z)); this.shadows.count = 1; this.shadows.instanceMatrix.needsUpdate = true; } else this.shadows.count = 0;
@@ -238,7 +248,7 @@ export class Stage {
     for (const f of w.foes) {
       let k = this.foes.get(f.id);
       if (!k) { const model = this.ready.get(f.kind) ?? makeFoe(f.kind, w.theme); k = { model, x: f.x, z: f.z, speed: 0, lines: outlines(model.root) }; this.ready.delete(f.kind); this.scene.add(k.model.root); this.foes.set(f.id, k); }
-      const away = Math.abs(f.z - w.bee.z), far = away > 75;
+      const away = w.def.wild ? Math.hypot(f.x - w.bee.x, f.z - w.bee.z) : Math.abs(f.z - w.bee.z), far = away > 75;
       k.model.root.visible = !far;
       if (far) continue;
       for (const l of k.lines) l.visible = away < 40;
@@ -248,8 +258,9 @@ export class Stage {
       if (f.state !== 'down') shadow(f.x, f.z, w.ground(f.x, f.z), f.kind === 'baby' ? 0.5 : 1.1);
     }
     for (const [id, k] of this.foes) if (!w.foes.some((f) => f.id === id)) { this.scene.remove(k.model.root); k.model.dispose(); this.foes.delete(id); }
+    if (w.def.wild) this.drawAnimals(w, time, shadow);
     const o = w.boss;
-    this.boss!.model.root.visible = !!o;
+    if (this.boss) this.boss.model.root.visible = !!o;
     if (o) {
       p.state = o.state; p.t = o.t; p.attack = o.attack; p.siren = o.kind === 'siren';
       // It flashes white right after the hit and then blinks as long as it cannot be hurt.
@@ -270,6 +281,19 @@ export class Stage {
       k.set({ r: s.r, time });
     }
     for (const [id, k] of this.shots) if (!w.shots.some((s) => s.id === id)) { this.scene.remove(k.root); this.shots.delete(id); const kind = k.root.userData.kind as string; this.spare.set(kind, [...(this.spare.get(kind) ?? []), k]); }
+  }
+  private drawAnimals(w: World, time: number, shadow: (x: number, z: number, y: number, r: number) => void): void {
+    let best: World['animals'][number] | null = null, far = 16;
+    for (const a of w.animals) {
+      const p = this.animals.get(a)!, d = Math.hypot(a.x - w.bee.x, a.z - w.bee.z);
+      p.root.visible = d < 70;
+      if (d >= 70) continue;
+      p.root.position.set(a.x, a.y, a.z); p.root.rotation.y = a.yaw; p.set(a, time);
+      shadow(a.x, a.z, w.ground(a.x, a.z), 0.55);
+      if (d < far && !a.friend && a.love > 0) { best = a; far = d; }
+    }
+    this.love.root.visible = false;
+    if (best) { this.love.set(best.love, time); this.love.root.position.set(best.x, best.y + this.animals.get(best)!.top + 0.5 + Math.sin(time * 3) * 0.08, best.z); }
   }
   private wide = 0;
   /** The own bee wears the crown after the last level. */

@@ -1,9 +1,9 @@
-/** Floating stick on the left, drag to look everywhere else, four buttons in the right corner, and the keyboard. */
+/** Floating stick on the left, drag to look everywhere else, five buttons in the right corner, and the keyboard. */
 import { T } from '../sim/tuning';
 import type { Input, ShapeKind, Theme } from '../sim/types';
 import { makeFace, type GrabState } from './buttons';
 import { h } from './dom';
-import { BUTTONS, followThumb, HOLD_LATE, HOLD_MS, HOLD_SLOP, lookTurn, stickValue, wheelPush, WHEEL, type ActionKey } from './logic';
+import { BUILD_MS, BUTTONS, followThumb, HOLD_LATE, HOLD_MS, HOLD_SLOP, lookTurn, stickValue, wheelPush, WHEEL, type ActionKey } from './logic';
 import { createWheel } from './wheel';
 
 const RADIUS = 72;
@@ -20,13 +20,13 @@ type KeyName = 'left' | 'right' | 'forward' | 'back' | 'turnLeft' | 'turnRight' 
 const KEYS: Record<string, KeyName> = {
   KeyA: 'left', KeyD: 'right', KeyW: 'forward', KeyS: 'back',
   ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'turnLeft', ArrowRight: 'turnRight',
-  Space: 'up', KeyJ: 'sting', KeyK: 'honey', KeyE: 'grab',
+  Space: 'up', KeyJ: 'sting', KeyK: 'honey', KeyE: 'grab', KeyB: 'build',
 };
 
-/** With K or the right mouse button held, these choose a shape of honey. */
+/** After B, or with K or the right mouse button held, these choose a shape of honey. */
 const DIGITS: Record<string, ShapeKind> = { Digit1: 'wall', Digit2: 'step', Digit3: 'bear', Numpad1: 'wall', Numpad2: 'step', Numpad3: 'bear' };
 
-const LABEL: Record<ActionKey, string> = { sting: 'Sting', up: 'Up', honey: 'Honey', grab: 'Grab' };
+const LABEL: Record<ActionKey, string> = { sting: 'Sting', up: 'Up', honey: 'Honey', grab: 'Grab', build: 'Build' };
 
 export type { GrabState } from './buttons';
 
@@ -107,6 +107,8 @@ export function createPad(): Pad {
 
   /** The press of the Honey button that can still open the wheel. `id` is the finger, MOUSE for the right mouse button, or null for the key K. */
   let hold: { id: number | null; at: number; x: number; y: number; moved: number } | null = null;
+  /** The Build button opened the wheel, and it waits for a tap on a picture. `finger` still rests on the button. */
+  let build: { at: number; finger: number | null } | null = null;
   let place: ShapeKind | null = null;
   /** Where the caught mouse points on the wheel, seen from its middle. */
   const push = { x: 0, y: 0 };
@@ -128,6 +130,26 @@ export function createPad(): Pad {
     // This thumb now moves over the wheel. It does not turn the view.
     if (looker === hold.id) looker = null;
   }
+
+  const least = Math.min(T.sculpt.wall.cost, T.sculpt.step.cost, T.sculpt.bear.cost);
+  /** Opens the wheel, or closes it if it is open. */
+  function startBuild(finger: number | null): void {
+    if (build) { endBuild(false); return; }
+    if (button('build').el.hidden) return;
+    hold = null;
+    const r = el.getBoundingClientRect(), b = button('build').el.getBoundingClientRect();
+    push.x = push.y = 0;
+    build = { at: performance.now(), finger };
+    wheel.open(b.left + b.width / 2 - r.left, b.top + b.height / 2 - r.top);
+    if (looker === finger) looker = null;
+  }
+  function endBuild(take: boolean): void {
+    if (!build) return;
+    if (take && wheel.choice) place = wheel.choice;
+    build = null;
+    wheel.close();
+  }
+  const over = (e: PointerEvent) => { const r = el.getBoundingClientRect(); wheel.move(e.clientX - r.left, e.clientY - r.top); };
 
   const keyDown = (name: KeyName) => [...keys].some((code) => KEYS[code] === name);
   const held = (key: ActionKey) => keyDown(key) || mouse.has(key) || [...fingers.values()].some((f) => f.key === key || (key === 'sting' && f.mouse));
@@ -185,9 +207,19 @@ export function createPad(): Pad {
     e.preventDefault();
     const mouse = e.pointerType === 'mouse';
     if (mouse && e.button !== 0) return;
+    if (build) {
+      // A tap on a picture builds it. A tap next to the pictures closes the wheel and does nothing else.
+      const r = el.getBoundingClientRect();
+      wheel.tap(e.clientX - r.left, e.clientY - r.top);
+      const none = !wheel.choice;
+      endBuild(true);
+      // Another button still does its own work.
+      if (!none || !key || key === 'build') return;
+    }
     capture(target, e.pointerId);
     fingers.set(e.pointerId, { key, mouse: mouse && !key, x: e.clientX, y: e.clientY, moved: 0 });
     if (key === 'honey') startHold(e.pointerId, e.clientX, e.clientY);
+    else if (key === 'build') startBuild(e.pointerId);
     else if (key) tapped.add(key);
     else {
       if (mouse) tapped.add('sting');
@@ -206,6 +238,8 @@ export function createPad(): Pad {
     f.x = e.clientX;
     f.y = e.clientY;
     f.moved += Math.hypot(dx, dy);
+    // The player can also slide from the button to a picture and let go there.
+    if (build?.finger === e.pointerId) { over(e); return; }
     if (hold?.id === e.pointerId) {
       if (wheel.shown) { const r = el.getBoundingClientRect(); wheel.move(e.clientX - r.left, e.clientY - r.top); return; }
       hold.x = e.clientX; hold.y = e.clientY;
@@ -222,6 +256,7 @@ export function createPad(): Pad {
   function lift(id: number, cancelled = false): void {
     if (!fingers.delete(id)) return;
     endHold(id, cancelled);
+    if (build && build.finger === id) { if (wheel.choice || cancelled) endBuild(!cancelled); else build.finger = null; }
     if (looker === id) looker = null;
     paint();
   }
@@ -239,6 +274,7 @@ export function createPad(): Pad {
   function drop(key: ActionKey): void {
     for (const f of fingers.values()) if (f.key === key) f.key = null;
     if (key === 'honey') { hold = null; wheel.close(); }
+    if (key === 'build') endBuild(false);
     tapped.delete(key);
     paint();
   }
@@ -257,6 +293,7 @@ export function createPad(): Pad {
     el,
     read() {
       if (hold && performance.now() - hold.at >= HOLD_MS) openWheel();
+      if (build && performance.now() - build.at > BUILD_MS) endBuild(false);
       const way = (plus: KeyName, minus: KeyName) => (keyDown(plus) ? 1 : 0) - (keyDown(minus) ? 1 : 0);
       const input: Input = {
         x: axis((stick?.x ?? 0) + way('right', 'left') + (flat ? way('turnRight', 'turnLeft') : 0)),
@@ -275,6 +312,7 @@ export function createPad(): Pad {
     key(e, down, active) {
       const shape = DIGITS[e.code];
       if (shape) {
+        if (down && active && build) { wheel.pick(shape); endBuild(true); return true; }
         if (!down || !active || !hold || (hold.id !== null && hold.id !== MOUSE)) return false;
         openWheel(); wheel.pick(shape);
         // The mouse goes on from the chosen picture.
@@ -286,7 +324,7 @@ export function createPad(): Pad {
       if (down && !active) return false;
       if (down) {
         keys.add(e.code);
-        if (e.repeat) { /* the first one counts */ } else if (name === 'honey') startHold(null, 0, 0); else tapped.add(name);
+        if (e.repeat) { /* the first one counts */ } else if (name === 'honey') startHold(null, 0, 0); else if (name === 'build') startBuild(null); else tapped.add(name);
       } else { keys.delete(e.code); if (name === 'honey') endHold(null); }
       paint();
       return true;
@@ -294,7 +332,7 @@ export function createPad(): Pad {
     release() {
       stick = null;
       looker = null;
-      hold = null; place = null; wheel.close();
+      hold = null; build = null; place = null; wheel.close();
       fingers.clear();
       keys.clear();
       mouse.clear();
@@ -310,6 +348,8 @@ export function createPad(): Pad {
     },
     setHoney(shown, enough, amount = 0) {
       show('honey', shown);
+      show('build', shown);
+      button('build').el.classList.toggle('poor', amount < least);
       button('honey').el.classList.toggle('poor', !enough);
       button('sting').el.classList.toggle('empty', shown && amount < T.sting.cost);
       button('honey').face.setHoney(amount);
@@ -327,12 +367,14 @@ export function createPad(): Pad {
     setFlat(on) { flat = on; },
     turnBy(dx, dy) {
       // The mouse moves over the wheel, and the view stands still.
-      if (hold?.id === MOUSE && wheel.shown) { const p = wheelPush(push.x + dx, push.y + dy); push.x = p.x; push.y = p.y; wheel.push(p.x, p.y); return; }
+      if ((build || hold?.id === MOUSE) && wheel.shown) { const p = wheelPush(push.x + dx, push.y + dy); push.x = p.x; push.y = p.y; wheel.push(p.x, p.y); return; }
       const t = lookTurn(dx, dy, speed, swapY);
       turn.x += t.x;
       turn.y += t.y;
     },
     press(key, down, cancelled) {
+      // A click of the caught mouse takes the picture that it points to.
+      if (build && down) { endBuild(key === 'sting'); return; }
       if (!down) { if (mouse.delete(key) && key === 'honey') endHold(MOUSE, cancelled); }
       else { mouse.add(key); if (key === 'honey') startHold(MOUSE, 0, 0); else tapped.add(key); }
       paint();

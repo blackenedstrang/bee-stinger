@@ -47,7 +47,8 @@ export function createMouse(o: { play: HTMLElement; pad: Pad; playing(): boolean
   o.play.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') return;
     used = true;
-    if (!o.playing() || caught || !(e.target instanceof Element) || !e.target.closest('.lookzone, .stickzone')) return;
+    // The open wheel wants a click on a picture.
+    if (!o.playing() || caught || pad.choosing || !(e.target instanceof Element) || !e.target.closest('.lookzone, .stickzone')) return;
     if (e.button !== 0 && e.button !== 2) return;
     click = { e, up: false };
     e.preventDefault(); e.stopPropagation();

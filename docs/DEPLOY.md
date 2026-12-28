@@ -58,7 +58,7 @@ To delete only one score from the list of the best bees, use `DELETE FROM scores
 
 ### Limits
 
-- For each internet address: 120 calls a minute, and 10 calls a minute that make a player or use a code. For all players of one Cloudflare location together: 20 new players a minute. Cloudflare counts approximately, and for each of its locations. The numbers are in `wrangler.jsonc`.
+- For each internet address (for IPv6, for each /64 network): 120 calls a minute, and 10 calls a minute that make a player or use a code. For all players of one Cloudflare location together: 20 new players a minute. Cloudflare counts approximately, and for each of its locations. The numbers are in `wrangler.jsonc`.
 - The free plan of Cloudflare has its own limits for each day. When one is reached, the API stops until the next day, and the game goes on with the progress on the iPad.
 
 ## Put out a new version

@@ -1,7 +1,7 @@
 /** The HTML layer above the 3D view. main.ts gives it the state of the rules and reads the input from it. */
 import './style.css';
 import { audio } from '../audio';
-import type { DifficultyMode, SaveStore } from '../core/save';
+import { levelAfter, type DifficultyMode, type SaveStore } from '../core/save';
 import { nextView, type ViewName } from '../core/views';
 import type { Online } from '../online/sync';
 import type { Gear, Helper, Input, Theme } from '../sim/types';
@@ -11,6 +11,7 @@ import { createHud } from './hud';
 import { createMouse } from './mouse';
 import { boardPage, codePage, hello, namePage, type CodePage } from './online';
 import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
+import { NEXT_MS } from './logic';
 import { createPowers } from './powers';
 import { runStory, type StoryRun } from './story';
 import { isTablet } from './tablet';
@@ -24,10 +25,10 @@ export interface HudState {
   honeyOn: boolean;
   /** False makes the Honey button grey. */
   honeyReady: boolean;
-  goal: { icon: 'flower' | 'bear' | 'switch'; now: number; need: number } | null;
+  goal: { icon: 'flower' | 'bear' | 'switch' | 'friend'; now: number; need: number } | null;
   boss: { name: string; now: number; max: number } | null;
   canFly: boolean;
-  /** Only in endless mode. */
+  /** Only in the open world. */
   score: number | null;
 }
 export interface StoryPage { art: string[]; line: string }    // line is an id in LINES
@@ -35,7 +36,7 @@ export interface UiActions {
   /** From the title page, after the difficulty is chosen. Goes to the hive. */
   play(): void;
   playLevel(n: number): void;
-  playEndless(): void;
+  playWild(): void;
   pause(): void;
   /** The page is already back when this is called. */
   resume(): void;
@@ -74,7 +75,8 @@ export interface Ui {
   caption(text: string, ms: number, always?: boolean): void;
   banner(text: string): void;                                 // big short text, for example the name of the level
   story(pages: StoryPage[]): Promise<void>;                   // a tap goes on; at most 20 seconds in total
-  levelDone(n: number): Promise<void>;
+  /** Resolves with what comes now. Without a tap it is the next level. */
+  levelDone(n: number): Promise<'next' | 'home'>;
   releaseControls(): void;
   /** Another device changed the save. The open page and the settings follow. */
   refresh(pots: number): void;
@@ -155,7 +157,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
 
   /** Changes the page. The controls let go, and a running story ends. */
   function go(next: Screen, page: HTMLElement | null): void {
-    // A thumb that stays on the stick keeps its hold from one endless round to the next.
+    // A thumb that stays on the stick keeps its hold from one land of the open world to the next.
     if (next !== screen || !playing(next)) pad.release();
     story?.cancel();
     story = null;
@@ -171,7 +173,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   function showTitle(): void {
     // The very first start asks for a name, then for the difficulty.
     const askMode = () => {
-      if (store.data.finished > 0) { actions.play(); return; }
+      if (store.data.began) { actions.play(); return; }
       go('mode', modePage((m) => {
         store.data.mode = m;
         store.write();
@@ -197,7 +199,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     shown = JSON.stringify(store.data);
     go('levels', levelsPage(store.data, {
       level: (n) => actions.playLevel(n),
-      endless: () => actions.playEndless(),
+      wild: () => actions.playWild(),
       mode: (m) => { store.data.mode = m; store.write(); },
       settings: showSettings,
       best: () => showBoard(store.data.mode),
@@ -402,7 +404,16 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       if (story === run) story = null;
     },
     levelDone(n) {
-      return new Promise((resolve) => { go('done', donePage(n, store.data.hat, () => resolve())); });
+      return new Promise((resolve) => {
+        let left = NEXT_MS;
+        const end = (what: 'next' | 'home') => { clearInterval(timer); resolve(what); };
+        // The time stands still while nobody can see the page, so no level starts without the player.
+        const timer = window.setInterval(() => { if (!document.hidden && !upright.matches && (left -= 100) <= 0) end('next'); }, 100);
+        const page = donePage(n, store.data.hat, { next: () => end('next'), home: () => end('home') });
+        page.style.setProperty('--next-ms', `${NEXT_MS}ms`);
+        if (levelAfter(n) === null) clearInterval(timer);
+        go('done', page);
+      });
     },
     releaseControls: () => pad.release(),
     refresh(count) {

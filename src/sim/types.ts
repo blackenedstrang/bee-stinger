@@ -36,6 +36,10 @@ export interface Foe extends Vec {
   /** True while a bear holds the siren. */
   siren: boolean;
   vy: number; zone: number; helper: boolean;
+  /** Only for bears: stings from far away that it took, and the seconds that it stays furious because of the last one. */
+  sore: number; mad: number;
+  /** Only in the open world: the honey that it stole. It runs away with it, and a sting brings the honey back. */
+  loot?: number;
 }
 
 export type BossKind = 'boulder' | 'crystal' | 'siren' | 'lava' | 'leaf' | 'goo' | 'snow' | 'jungle' | 'moon' | 'king';
@@ -70,7 +74,7 @@ export interface Friend extends Vec { line: string; said: boolean }
 /** A solid thing that nobody walks through: a tree, a rock, a pillar. The view picks the model that fits the world. */
 export interface Solid extends Vec { r: number; h: number; look: 'tree' | 'rock' | 'pillar'; seed: number }
 export interface Zone { kind: ZoneKind; z0: number; z1: number }
-export type ZoneKind = 'start' | 'flowers' | 'bears' | 'siren' | 'boxes' | 'lever' | 'bats' | 'bounce' | 'rings' | 'pits' | 'arena' | 'end';
+export type ZoneKind = 'start' | 'nest' | 'wild' | 'flowers' | 'bears' | 'siren' | 'boxes' | 'lever' | 'bats' | 'bounce' | 'rings' | 'pits' | 'arena' | 'end';
 
 export interface Bee extends Vec {
   yaw: number; pitch: number; vx: number; vy: number; vz: number;
@@ -92,7 +96,9 @@ export type News =
   | { type: 'tell'; text: string }
   | { type: 'hurt' } | { type: 'back' } | { type: 'won' }
   /** The bee opened a treasure chest and found the hat with this number. */
-  | { type: 'hat'; hat: number };
+  | { type: 'hat'; hat: number }
+  /** Only in the open world: an animal is a friend now, and the bee flies through a gate to another land. */
+  | { type: 'friend'; pal: Pal } | { type: 'travel'; to: number };
 
 /** The view reads this and changes nothing in it. */
 export interface WorldView {
@@ -106,6 +112,8 @@ export interface WorldView {
   readonly solids: readonly Solid[]; readonly friends: readonly Friend[];
   readonly items: readonly Item[]; readonly chest: Chest | null; readonly helpers: readonly Helper[]; readonly drops: readonly Drop[]; readonly gear: Gear;
   readonly shapes: readonly Shape[]; readonly ghost: Ghost | null;
+  /** Both are empty in a level. */
+  readonly animals: readonly Animal[]; readonly gates: readonly Gate[];
   /** z of the start (0) and of the far end (negative). */
   readonly endZ: number;
   slice(z: number): Slice;
@@ -118,6 +126,21 @@ export interface HiveDoor extends Vec { n: number; theme: Theme; yaw: number; op
 /** Two places in the room: the mirror with the hats, and the platform for the statue. */
 export interface HiveSpot extends Vec { kind: 'mirror' | 'statue'; yaw: number }
 export interface HiveView { readonly spots: readonly HiveSpot[]; readonly bee: Bee; readonly doors: readonly HiveDoor[]; readonly radius: number; readonly height: number; readonly finished: number; readonly crowned: boolean; readonly time: number }
+
+/* ---------- the open world ---------- */
+
+export type AnimalKind = 'bunny' | 'fox' | 'hedgehog' | 'deer' | 'frog' | 'turtle' | 'penguin' | 'bird';
+/** A friend as the save keeps it. `key` is its land and its number there. */
+export interface Pal { key: string; kind: AnimalKind; name: string }
+export interface Animal extends Vec, Pal {
+  yaw: number; home: Vec; friend: boolean; follows: boolean;
+  /** 0 to 1: how well it knows the bee. */
+  love: number;
+  /** Seconds left: it jumps for joy, or it runs away. */
+  happy: number; scared: number;
+  speed: number; /** Height over the ground. */ up: number;
+}
+export interface Gate extends Vec { to: number; theme: Theme; yaw: number }
 
 /* ---------- items ---------- */
 

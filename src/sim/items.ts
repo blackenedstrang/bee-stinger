@@ -3,8 +3,8 @@
  * or at a side that only a curious bee visits. No level needs an item, and no item gives points.
  */
 import type { Course } from './course';
-import { canFly, type LevelDef } from './levels';
-import { clamp, seeded, yawTo } from './math';
+import type { LevelDef } from './levels';
+import { clamp, yawTo } from './math';
 import { T } from './tuning';
 import type { Bee, Boss, Chest, Drop, Flower, Foe, Gear, Helper, Item, ItemKind, News, Slice, Vec } from './types';
 
@@ -28,22 +28,11 @@ export const PLACES: Readonly<Record<number, readonly Place[]>> = {
 export const FIRST: Partial<Record<ItemKind | 'chest', number>> = {};
 for (const n of Object.keys(PLACES).map(Number).sort((a, b) => a - b)) for (const [what] of PLACES[n]!) FIRST[what] ??= n;
 
-/** In the endless mode the same places come up in other worlds: before a zone, in the middle of the way. */
-function endless(def: LevelDef): Place[] {
-  const rng = seeded(def.seed * 7 + 3), fly = canFly(def.theme), out: Place[] = [], left = def.zones.map((_, i) => i + 1);
-  const kinds: ItemKind[] = ['shield', 'heart', 'super', 'magnet', 'whistle', 'gold'];
-  for (let k = 0; k < 3 && left.length; k++) {
-    const zone = left.splice(Math.floor(rng() * left.length), 1)[0]!, pit = def.zones[zone - 1] === 'pits' || def.zones[zone - 1] === 'bounce';
-    const what = !fly && pit ? 'bubble' : kinds.splice(Math.floor(rng() * kinds.length), 1)[0]!;
-    out.push([what, zone, 0.08, 0, fly ? 2.2 : 1.1]);
-  }
-  return out;
-}
-
 export function placeItems(def: LevelDef, c: Course): { items: Item[]; chest: Chest | null } {
+  if (def.wild) return { items: c.items ?? [], chest: c.chest ?? null };
   const items: Item[] = [];
   let chest: Chest | null = null;
-  for (const [what, zone, t, side, up, ledge] of def.n ? PLACES[def.n] ?? [] : endless(def)) {
+  for (const [what, zone, t, side, up, ledge] of PLACES[def.n] ?? []) {
     const q = c.zones[zone];
     if (!q || q.kind === 'arena' || q.kind === 'end') continue;   // A test can make a level with fewer zones.
     const z = q.z0 - (q.z0 - q.z1) * t, s = c.slice(z), x = s.cx + side * (s.half - 2), y = (s.pit ? s.floor : c.ground(x, z)) + up;

@@ -72,7 +72,7 @@ describe('honey shapes', () => {
     const c = w.addFoe('baby', { x: a.x - 4, y: a.y + 1, z: a.z }, 1);
     run(w, 5);
     expect(between(a, s)).toBeLessThan(2.6); expect(between(c, s)).toBeLessThan(2.6);
-    expect([w.bee.hearts, a.state]).toEqual([3, 'walk']);
+    expect(w.bee.hearts).toBe(3); expect(between(a, w.bee)).toBeGreaterThan(5);
     expect(s.t).toBeGreaterThan(5.5);
     run(w, 9); expect(w.shapes).toHaveLength(0);
   });

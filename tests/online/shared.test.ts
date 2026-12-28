@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { freshSave } from '../../src/core/save';
 import { CODE_SIGNS, isCode, makeCode } from '../../src/online/code';
 import { checkCloud, join, merge, sameCloud, toCloud } from '../../src/online/merge';
-import { isPossible, ROUND_MOST, ROUND_ONCE } from '../../src/online/score';
-import { buildCourse } from '../../src/sim/course';
-import { endlessLevel } from '../../src/sim/levels';
-import { MODES } from '../../src/sim/tuning';
+import { countable, isPossible, ROUND_MOST, ROUNDS_MOST } from '../../src/online/score';
 import { cloud } from './helpers';
 
 describe('merge', () => {
@@ -52,18 +49,9 @@ describe('recovery code', () => {
 });
 
 describe('possible scores', () => {
-  it('follow the real rounds: the things that exist once never give more than the limit says', () => {
-    let most = 0;
-    for (const mode of ['normal', 'hard'] as const) for (let seed = 0; seed < 300; seed++) for (const lap of [0, 1, 5, 14, 40]) {
-      const def = endlessLevel(seed, lap), c = buildCourse(def, mode);
-      // The points are those of src/sim/world.ts: 1 for a flower or a ring, 5 for a bear or a bat, 3 for a baby, 5 for each life of a boss, 20 for the boss.
-      let points = c.flowers.length + c.rings.length + def.lives * 5 + 20;
-      for (const f of c.foes) points += f.kind === 'baby' ? 3 : 5;
-      if (def.zones.includes('siren')) points += (4 + MODES[mode].extra * 2) * 5;
-      most = Math.max(most, points);
-    }
-    expect(most).toBeGreaterThan(120);
-    expect(most).toBeLessThanOrEqual(ROUND_ONCE);
+  it('the game never sends more points than the server takes, however long the bee stays in a land', () => {
+    for (const [score, lands] of [[90, 1], [5000, 1], [5000, 3], [1e7, 400]] as const) { const round = Math.min(lands, ROUNDS_MOST); expect(isPossible(countable(score, round), round)).toBe(true); }
+    expect([countable(90, 1), countable(5000, 1), countable(700, 2)]).toEqual([90, ROUND_MOST, 700]);
   });
   it('need whole numbers that fit the rounds', () => {
     expect([isPossible(ROUND_MOST, 1), isPossible(ROUND_MOST + 1, 1), isPossible(ROUND_MOST * 2, 2), isPossible(0, 1), isPossible(1, 0), isPossible(2.5, 1), isPossible('5', 1)])

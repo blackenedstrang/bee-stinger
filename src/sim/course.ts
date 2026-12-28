@@ -2,10 +2,10 @@
 import { canFly, type LevelDef } from './levels';
 import { clamp, seeded, smooth } from './math';
 import { MODES, T, type Mode } from './tuning';
-import type { Bouncer, Box, Door, Flower, FoeKind, Friend, Pad, Post, Ring, Slice, Solid, Switch, Vec, Zone, ZoneKind } from './types';
+import type { Animal, Bouncer, Box, Chest, Door, Flower, FoeKind, Friend, Gate, Item, Pad, Post, Ring, Slice, Solid, Switch, Vec, Zone, ZoneKind } from './types';
 
-const LENGTH: Record<ZoneKind, number> = { start: 16, flowers: 46, bears: 52, siren: 48, boxes: 42, lever: 44, bats: 50, bounce: 48, rings: 72, pits: 52, arena: 50, end: 14 };
-const HALF: Record<ZoneKind, number> = { start: 9, flowers: 13, bears: 14, siren: 15, boxes: 12, lever: 13, bats: 14, bounce: 11, rings: 14, pits: 10, arena: 21, end: 9 };
+const LENGTH: Record<ZoneKind, number> = { start: 16, wild: 0, nest: 40, flowers: 46, bears: 52, siren: 48, boxes: 42, lever: 44, bats: 50, bounce: 48, rings: 72, pits: 52, arena: 50, end: 14 };
+const HALF: Record<ZoneKind, number> = { start: 9, wild: 0, nest: 11, flowers: 13, bears: 14, siren: 15, boxes: 12, lever: 13, bats: 14, bounce: 11, rings: 14, pits: 10, arena: 21, end: 9 };
 export const GATE = 7;
 interface Node { z: number; cx: number; half: number; floor: number; ceil: number }
 export interface FoeSpot extends Vec { kind: FoeKind; zone: number; asleep: boolean }
@@ -13,12 +13,17 @@ export interface FoeSpot extends Vec { kind: FoeKind; zone: number; asleep: bool
 export interface Course {
   zones: Zone[]; endZ: number; flowers: Flower[]; boxes: Box[]; switches: Switch[]; doors: Door[]; bouncers: Bouncer[]; rings: Ring[];
   pads: Pad[]; posts: Post[]; solids: Solid[]; friends: Friend[]; foes: FoeSpot[]; arena: { z0: number; z1: number; mid: Vec; door: Door };
+  /** Only a land of the open world has these. The items of a level come from items.ts. */
+  items?: Item[]; chest?: Chest | null; animals?: Animal[]; gates?: Gate[];
   slice(z: number): Slice; ground(x: number, z: number): number;
 }
 
+/** A level without a boss: its arena is so far away that nobody ever comes there. */
+export const noArena = (): Course['arena'] => ({ z0: -1e6, z1: -1e6 - 50, mid: { x: 0, y: 0, z: -1e6 - 25 }, door: { z: -1e6, open: 1, want: true, need: 'none', count: 0, zone: -1 } });
+
 export function buildCourse(def: LevelDef, mode: Mode): Course {
   const rng = seeded(def.seed), fly = canFly(def.theme), extra = MODES[mode].extra;
-  const list: ZoneKind[] = ['start', ...def.zones, 'arena', 'end'];
+  const list: ZoneKind[] = ['start', ...def.zones, ...(def.boss ? ['arena' as const] : []), 'end'];
   const zones: Zone[] = [], nodes: Node[] = [], pits: [number, number][] = [];
   let z = 0, cx = 0, floor = 0, side = rng() < 0.5 ? 1 : -1;
   const high = (h: number) => (fly ? Infinity : h);
@@ -45,15 +50,15 @@ export function buildCourse(def: LevelDef, mode: Mode): Course {
     const a = nodes[last]!, b = nodes[last + 1]!, t = smooth(clamp((a.z - at) / (a.z - b.z || 1), 0, 1)), mix = (p: number, q: number) => p + (q - p) * t;
     return { cx: mix(a.cx, b.cx), half: mix(a.half, b.half), floor: mix(a.floor, b.floor), ceil: fly ? Infinity : mix(a.ceil, b.ceil), pit: pits.some(([p, q]) => at < p && at > q) };
   };
-  const arenaZone = zones[zones.length - 2]!, bump = fly && def.theme !== 'hive' ? 0.45 : 0.15;
+  const arenaZone = zones.find((q) => q.kind === 'arena'), bump = fly && def.theme !== 'hive' ? 0.45 : 0.15;
   const ground = (x: number, at: number): number => {
     const s = slice(at);
     if (s.pit) return s.floor - 7;
-    const calm = at < arenaZone.z0 + 8 ? 0 : 1;
+    const calm = arenaZone && at < arenaZone.z0 + 8 ? 0 : 1;
     return s.floor + calm * bump * (Math.sin(x * 0.31 + def.seed) * Math.cos(at * 0.23) + 0.5 * Math.sin(at * 0.41 + x * 0.17));
   };
 
-  const c: Course = { zones, endZ, flowers: [], boxes: [], switches: [], doors: [], bouncers: [], rings: [], pads: [], posts: [], solids: [], friends: [], foes: [], arena: null as never, slice, ground };
+  const c: Course = { zones, endZ, flowers: [], boxes: [], switches: [], doors: [], bouncers: [], rings: [], pads: [], posts: [], solids: [], friends: [], foes: [], arena: noArena(), slice, ground };
   const at = (zz: number, off: number, up = 0): Vec => { const s = slice(zz), x = s.cx + clamp(off, -1, 1) * (s.half - 2); return { x, y: ground(x, zz) + up, z: zz }; };
   const flower = (zz: number, off: number, up: number, arena = false) => c.flowers.push({ ...at(zz, off, up), full: true, arena });
   const foe = (kind: FoeKind, zone: number, zz: number, off: number, asleep = false) => c.foes.push({ ...at(zz, off, kind === 'bear' ? 0 : 3.2), kind, zone, asleep });
@@ -66,9 +71,11 @@ export function buildCourse(def: LevelDef, mode: Mode): Course {
     // The flowers follow a soft curve along the way, so the bee collects them while it moves on.
     const row = (n: number, from = 0.2, to = 0.85, lift = up) => { const w = 0.35 + rng() * 0.3, p = rng() * 6; for (let k = 0; k < n; k++) { const t = from + ((to - from) * k) / Math.max(1, n - 1); flower(zAt(t), Math.sin(p + t * 5) * w, lift + (fly ? Math.sin(t * 7 + p) * 0.6 : 0)); } };
     switch (q.kind) {
-      case 'start': row(2, 0.5, 0.85); break;
+      case 'start': if (!def.dry) row(2, 0.5, 0.85); break;
+      // Each nest has one baby bear-bat more than the one before.
+      case 'nest': for (let k = 0; k < Math.min(4, i) + extra; k++) foe('baby', i, zAt(0.5 + k * 0.13), k % 2 ? -0.45 : 0.45); break;
       case 'flowers': row(8); foe('baby', i, zAt(0.55), 0.5); if (def.n > 1 || i > 2) foe('bear', i, zAt(0.75), -0.3); if (extra) foe('baby', i, zAt(0.8), -0.5); door(i, 'flowers', Math.ceil(8 * T.flower.share)); break;
-      case 'bears': row(4); foe('bear', i, zAt(0.45), -0.4); foe('bear', i, zAt(0.7), 0.4); if (def.n > 1) foe('bear', i, zAt(0.85), 0); if (def.n > 4) foe('baby', i, zAt(0.6), 0.5); if (extra) foe('bat', i, zAt(0.8), 0.6); box(at(zAt(0.2), 0.45)); break;
+      case 'bears': row(4); foe('bear', i, zAt(0.45), -0.4); foe('bear', i, zAt(0.7), 0.4); if (def.n > 1) foe('bear', i, zAt(0.85), 0); if (def.n > 3) foe('bear', i, zAt(0.92), -0.5); if (def.n > 4) foe('baby', i, zAt(0.6), 0.5); if (extra) foe('bat', i, zAt(0.8), 0.6); box(at(zAt(0.2), 0.45)); break;
       case 'siren': row(4); foe('bear', i, zAt(0.5), 0, true); door(i, 'foes'); break;
       case 'boxes': {
         const d = door(i, 'switch');
@@ -102,7 +109,7 @@ export function buildCourse(def: LevelDef, mode: Mode): Course {
         door(i, 'boss');
         break;
       }
-      case 'end': break;
+      case 'end': if (!def.boss) c.doors.push({ z: q.z0, open: 1, want: true, need: 'none', count: 0, zone: i }); break;
     }
     if (i > 0 && q.kind !== 'end' && (q.kind === 'arena' || i % 2 === 1 || mode === 'normal')) c.posts.push({ ...at(q.z0 + 3, q.kind === 'arena' ? 0.6 : -0.6), on: false });
     if (q.kind !== 'end') c.friends.push({ ...at(q.z0 - 3, 0.7, 2.4), line: '', said: false });

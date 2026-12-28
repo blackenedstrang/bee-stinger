@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { freshSave } from '../core/save';
-import { buttonCircles, followThumb, heartState, lookTurn, nodeState, pageMs, stickValue, STORY_MAX_MS } from './logic';
+import { freshSave, HOME_LEVEL, levelAfter, placeOf } from '../core/save';
+import { buttonCircles, followThumb, heartState, lookTurn, nodeState, pageMs, stickValue, STORY_MAX_MS, shapeUnder, WHEEL } from './logic';
 
 describe('stickValue', () => {
   it('is zero in the dead zone and full at the rim and beyond', () => {
@@ -51,7 +51,7 @@ describe('button arc', () => {
       expect(a.x - a.r).toBeGreaterThan(w * 0.44);
       expect(a.y - a.r).toBeGreaterThan(safe.top + 12 + 72);
     }
-    const [sting, ...small] = all;
+    const sting = all[0], small = all.filter((s) => s.key !== 'sting' && s.key !== 'build');
     for (const s of small) expect(gap(sting!, s)).toBeLessThan(14);
   });
 });
@@ -61,6 +61,17 @@ describe('levels and hearts', () => {
     const s = { ...freshSave(), finished: 2 };
     expect([1, 3, 4].map((n) => nodeState(s, n))).toEqual(['done', 'next', 'locked']);
     expect(nodeState({ ...s, openAll: true }, 7)).toBe('open');
+  });
+  it('a tap builds only on a picture, and not far away in its direction', () => {
+    for (const p of WHEEL.places) { expect(shapeUnder(p.x, p.y)).toBe(p.kind); expect(shapeUnder(p.x + 20, p.y - 15)).toBe(p.kind); expect(shapeUnder(p.x * 3, p.y * 3)).toBe(null); }
+    expect(shapeUnder(0, 0)).toBe(null);
+  });
+  it('a new player starts in the beehive, which is level 1, and each level leads to the next one', () => {
+    const s = freshSave();
+    expect([HOME_LEVEL, 1, 2].map((n) => nodeState(s, n))).toEqual(['next', 'open', 'locked']);
+    expect([HOME_LEVEL, 1, 2].map((n) => nodeState({ ...s, began: true }, n))).toEqual(['done', 'next', 'locked']);
+    const road: number[] = []; for (let n: number | null = HOME_LEVEL; n !== null; n = levelAfter(n)) road.push(placeOf(n));
+    expect(road).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
   it('shows half hearts', () => {
     expect([0, 1, 2].map((i) => heartState(1.5, i))).toEqual(['full', 'half', 'empty']);

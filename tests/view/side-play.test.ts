@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { LEVELS } from '../../src/sim/levels';
+import { HOME, LEVELS } from '../../src/sim/levels';
 import { createRobot } from '../../src/sim/robot';
 import { World } from '../../src/sim/world';
 import { freshZoom } from '../../src/core/views';
@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 60_000 });
  * The side view is a full way to play: the robot knows where to go, but here it can use only the stick and the buttons.
  * The controls of the side view turn the bee and aim.
  */
-it.each(LEVELS.map((d) => [d.n, d] as const))('level %i can be won with the stick of the side view', (n, def) => {
+it.each([HOME, ...LEVELS].map((d) => [d.n, d] as const))('level %i can be won with the stick of the side view', (n, def) => {
   const w = new World(def), robot = createRobot(1, true), steer = new SideSteer(), rig = new CameraRig('side'), room = levelRoom(w), dt = 1 / 60;
   let t = 0;
   for (; t < 400 && w.phase !== 'done'; t += dt) {

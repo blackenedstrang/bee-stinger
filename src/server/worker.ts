@@ -55,6 +55,8 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex, nofollow',
   'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Cross-Origin-Resource-Policy': 'same-origin',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
 };
 const answer = (body: unknown, status = 200, more: Record<string, string> = {}): Response =>
@@ -132,9 +134,22 @@ async function needPlayer(db: Database, request: Request): Promise<Player> {
   return p;
 }
 
+/**
+ * One internet connection gets a whole /64 network of IPv6 addresses. If each address counted alone,
+ * one visitor could take a new one for each call and never reach a limit. So only the network counts.
+ */
+export function networkOf(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  // An IPv4 address in the form of IPv6, for example ::ffff:203.0.113.77.
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];
+  if (v4) return v4;
+  const [head = '', tail] = ip.toLowerCase().split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  const gap = tail === undefined ? [] : Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0');
+  return [...left, ...gap, ...right].slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
+}
 /** Cloudflare sets this header. Only a hash with the date goes to the counter of the limit, and nothing of it is stored here. */
 const visitorOf = async (request: Request): Promise<string> =>
-  (await sha256(`bee ${new Date().toISOString().slice(0, 10)} ${request.headers.get('cf-connecting-ip') ?? ''}`)).slice(0, 24);
+  (await sha256(`bee ${new Date().toISOString().slice(0, 10)} ${networkOf(request.headers.get('cf-connecting-ip') ?? '')}`)).slice(0, 24);
 async function limit(limiter: Limiter | undefined, key: string): Promise<void> {
   let ok = true;
   // Without the limiter, or with a broken one, the API still works.

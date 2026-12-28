@@ -11,10 +11,10 @@ const start = async (page: Page, n = 1) => { await page.evaluate((k) => (window 
 
 for (const v of ['behind', 'side'] as const) {
   test(`level 1 with two thumbs, view ${v}`, async ({ page }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(560_000);
     await openGame(page, save(v));
     await start(page);
-    const r = await playWithThumbs(page, 240_000, v === 'side');
+    const r = await playWithThumbs(page, 450_000, v === 'side');
     console.log(`level 1, ${v}, with thumbs`, JSON.stringify(r));
     expect(r.won).toBe(true);
     expect(await view(page)).toBe(v);

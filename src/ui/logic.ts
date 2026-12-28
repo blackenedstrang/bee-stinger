@@ -1,5 +1,5 @@
 /** Pure rules of the HTML layer. No DOM here, so Vitest can test them in Node. */
-import { LEVEL_COUNT, isLevelOpen, type SaveData } from '../core/save';
+import { HOME_LEVEL, LEVEL_COUNT, isLevelOpen, type SaveData } from '../core/save';
 import type { ShapeKind } from '../sim/types';
 
 /** Stick position from the thumb offset. Full at `radius`, zero inside the dead zone. y points down, like on screen. */
@@ -32,18 +32,19 @@ export function lookTurn(dx: number, dy: number, speed: number, swapY: boolean):
   return { x: 0 - dx * k, y: 0 - dy * k * (swapY ? -1 : 1) };
 }
 
-export type ActionKey = 'sting' | 'up' | 'honey' | 'grab';
+export type ActionKey = 'sting' | 'up' | 'honey' | 'grab' | 'build';
 
 /** A round button: its size, and the place of its middle from the right and the bottom edge of the safe area. */
 export interface ButtonPlace { key: ActionKey; size: number; right: number; bottom: number }
 
 const STING = 142;
 const SMALL = 104;
+const BUILD = 92;
 const GAP = 9;
 const STING_RIGHT = 16 + STING / 2;
 const STING_BOTTOM = 26 + STING / 2;
 
-/** Sting sits in the corner. The other buttons stand around it in a tight arc: 0 is to its left, 90 is above it. */
+/** Sting sits in the corner. The other buttons stand around it in a tight arc: 0 is to its left, 90 is above it. Build stands behind the gap between Up and Honey. */
 export const BUTTONS: readonly ButtonPlace[] = [
   { key: 'sting', size: STING, right: STING_RIGHT, bottom: STING_BOTTOM },
   ...([['up', 0], ['honey', 50], ['grab', 100]] as const).map(([key, deg]) => {
@@ -51,6 +52,7 @@ export const BUTTONS: readonly ButtonPlace[] = [
     const a = (deg * Math.PI) / 180;
     return { key, size: SMALL, right: Math.round(STING_RIGHT + Math.cos(a) * far), bottom: Math.round(STING_BOTTOM + Math.sin(a) * far) };
   }),
+  { key: 'build', size: BUILD, right: STING_RIGHT + 191, bottom: STING_BOTTOM + 89 },
 ];
 
 export interface Insets { top: number; right: number; bottom: number; left: number }
@@ -79,6 +81,8 @@ export function wheelAt(dx: number, dy: number): ShapeKind | null {
   for (const p of WHEEL.places) { const same = (dx * p.x + dy * p.y) / (len * Math.hypot(p.x, p.y)); if (same > near) { near = same; best = p.kind; } }
   return best;
 }
+/** The shape under a tap, or null next to the pictures. A tap needs the picture itself, and not only its direction. */
+export const shapeUnder = (dx: number, dy: number): ShapeKind | null => WHEEL.places.find((p) => Math.hypot(dx - p.x, dy - p.y) < WHEEL.size * 0.6)?.kind ?? null;
 /** The place of a caught mouse on the wheel. It never goes far out, so a short move back is enough to choose another picture. */
 export function wheelPush(x: number, y: number): { x: number; y: number } { const k = Math.min(1, FAR / (Math.hypot(x, y) || 1)); return { x: x * k, y: y * k }; }
 /** Hold the Honey button this long to open the wheel. A shorter touch throws honey. */
@@ -88,10 +92,19 @@ export const HOLD_LATE = 500;
 /** A thumb that moves farther than this before the wheel opens wants to look around, and not to build. */
 export const HOLD_SLOP = 50;
 
+/** The wheel that the Build button opened closes by itself after this time, because the game is slow while it is open. */
+export const BUILD_MS = 7000;
+
+/** After this time on the page of a finished level the next one starts by itself. */
+export const NEXT_MS = 6000;
+
 export type NodeState = 'done' | 'next' | 'open' | 'locked';
 
 export function nodeState(s: SaveData, n: number): NodeState {
+  if (n === HOME_LEVEL) return s.began ? 'done' : 'next';
   if (n <= s.finished) return 'done';
+  // The first one shows the way to a new player.
+  if (!s.began && !s.finished) return isLevelOpen(s, n) ? 'open' : 'locked';
   if (n === s.finished + 1 && n <= LEVEL_COUNT) return 'next';
   return isLevelOpen(s, n) ? 'open' : 'locked';
 }

@@ -34,7 +34,7 @@ export function viewRow(now: ViewName, on: (v: ViewName) => void): HTMLElement {
 }
 
 const KEYS: [string, string][] = [
-  ['Mouse', 'look'], ['Left button', 'sting'], ['Right button', 'honey'], ['Hold right button', 'shapes, 1 2 3'], ['Wheel', 'camera near or far'],
+  ['Mouse', 'look'], ['Left button', 'sting'], ['Right button', 'honey'], ['B', 'build, then 1 2 3'], ['Wheel', 'camera near or far'],
   ['W A S D', 'move'], ['Space', 'fly up, jump'], ['E', 'box'], ['V', 'next view'], ['Esc', 'pause'],
 ];
 /** What the keys and the mouse do. The pause page shows it only on a PC. */

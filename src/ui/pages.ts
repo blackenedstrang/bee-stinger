@@ -1,5 +1,5 @@
 /** The full-screen pages. Each function builds a fresh element. */
-import { isEndlessOpen, LEVEL_COUNT, LOOK_SPEEDS, type DifficultyMode, type LookSpeed, type SaveData, type Settings } from '../core/save';
+import { HOME_LEVEL, isEndlessOpen, LEVEL_COUNT, levelAfter, LOOK_SPEEDS, placeOf, type DifficultyMode, type LookSpeed, type SaveData, type Settings } from '../core/save';
 import { button, flyingBee, h, pic } from './dom';
 import { hatPic, withHat } from './worn';
 import { nodeState } from './logic';
@@ -20,6 +20,10 @@ const WORLDS: [name: string, from: string, to: string][] = [
   ['Bear Moon', '#d9ddf2', '#585a8c'],
   ['Our Beehive', '#ffe27a', '#e58a0c'],
 ];
+/** The story starts with the way out of the hive. */
+const HOME_CARD: (typeof WORLDS)[number] = ['The Beehive', '#ffd34d', '#c8741a'];
+const cardOf = (n: number) => (n === HOME_LEVEL ? HOME_CARD : WORLDS[n - 1]!);
+const ROAD = [HOME_LEVEL, ...WORLDS.map((_, i) => i + 1)];
 /** Cards with a dark picture need white letters. */
 const DARK = new Set([2, 3, 4, 6, 8, 9]);
 
@@ -81,7 +85,7 @@ export function modePage(pick: (m: DifficultyMode) => void): HTMLElement {
 
 export interface LevelsActions {
   level(n: number): void;
-  endless(): void;
+  wild(): void;
   mode(m: DifficultyMode): void;
   settings(): void;
   best(): void;
@@ -97,32 +101,32 @@ function hatButton(save: SaveData, open: () => void): HTMLButtonElement {
 }
 
 export function levelsPage(save: SaveData, on: LevelsActions): HTMLElement {
-  const cards = WORLDS.map(([name, from, to], i) => {
-    const n = i + 1;
+  const cards = ROAD.map((n) => {
+    const [name, from, to] = cardOf(n);
     const state = nodeState(save, n);
     const open = state !== 'locked';
     const b = button(`level ${state}${DARK.has(n) ? ' dark' : ''}`, `level-${n}`, () => on.level(n),
-      h('span', 'number', String(n)),
+      h('span', 'number', String(placeOf(n))),
       open ? null : pic('ui_lock', 'lock'),
       state === 'done' ? pic('ui_star', 'done-star') : null,
       h('span', 'world', name),
     );
     b.style.background = `linear-gradient(160deg, ${from}, ${to})`;
     b.disabled = !open;
-    b.setAttribute('aria-label', `Level ${n}, ${name}, ${state}`);
+    b.setAttribute('aria-label', `Level ${placeOf(n)}, ${name}, ${state}`);
     return b;
   });
-  const endlessOpen = isEndlessOpen(save);
-  const endless = button(`level-endless ${endlessOpen ? 'open' : 'locked'}`, 'level-endless', () => on.endless(),
-    endlessOpen ? h('span', 'loop', '∞') : pic('ui_lock', 'lock'),
-    h('span', '', 'Endless', endlessOpen && save.endlessBest > 0 ? h('small', '', `Your best: ${save.endlessBest}`) : null),
-  );
-  endless.disabled = !endlessOpen;
+  const free = isEndlessOpen(save);
+  // The test id is from the time when this was the endless mode.
+  const wild = button(`level wild ${free ? 'open' : 'locked'}`, 'level-endless', () => on.wild(),
+    free ? pic('ui_friend', 'paw') : pic('ui_lock', 'lock'), h('span', 'world', 'Open World', free && save.endlessBest > 0 ? h('small', '', `Your best: ${save.endlessBest}`) : null));
+  wild.disabled = !free;
+  wild.setAttribute('aria-label', `Open World, ${free ? 'open' : 'locked'}`);
 
   return h('section', 'page levels',
     h('header', '', modeSwitch(save.mode, on.mode), h('h2', 'ribbon', 'Levels'), h('div', 'round-pair', hatButton(save, on.hats), button('round gear', 'settings', () => on.settings(), pic('ui_gear')))),
-    h('div', 'level-grid', ...cards),
-    h('footer', '', endless, bestButton(() => on.best()), button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'To the hive')),
+    h('div', 'level-grid', ...cards, wild),
+    h('footer', '', bestButton(() => on.best()), button('big honeyed', 'hive', () => on.hive(), pic('ui_hive', 'hive-icon'), 'To the hive')),
   );
 }
 
@@ -219,15 +223,16 @@ export function pausePage(hat: number, on: { resume(): void; restart: (() => voi
   );
 }
 
-export function donePage(n: number, hat: number, home: () => void): HTMLElement {
-  const last = n >= LEVEL_COUNT;
-  const name = WORLDS[n - 1]?.[0];
+/** After a level the next one starts by itself. The ring on the button shows how long that takes. The last level leads home. */
+export function donePage(n: number, hat: number, on: { next(): void; home(): void }): HTMLElement {
+  const last = n === LEVEL_COUNT, after = levelAfter(n), name = cardOf(n)[0];
   return h('section', 'page level-done',
     h('div', 'rays'),
     h('div', 'stars', ...[1, 2, 3].map((i) => pic('ui_star', `star star-${i}`))),
-    h('h2', 'ribbon', last ? 'You are the new king!' : name ? `${name} done!` : 'Level done!'),
+    h('h2', 'ribbon', last ? 'You are the new king!' : `${name} done!`),
     h('div', 'hero', withHat(flyingBee('bee_fly', 'hero-bee'), last ? 0 : hat), last ? pic('crown', 'king-crown') : null),
-    h('div', 'row', button('big play', 'done-map', home, h('i', 'triangle'), 'Fly home')),
+    h('div', 'row', ...(after === null ? [button('big play', 'done-home', on.home, h('i', 'triangle'), 'Fly home')]
+      : [button('big small', 'done-home', on.home, 'Fly home'), button('big play goes', 'done-next', on.next, h('i', 'triangle'), h('span', '', 'Next level', h('small', '', cardOf(after)[0])))])),
   );
 }
 

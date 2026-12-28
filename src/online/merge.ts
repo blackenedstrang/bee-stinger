@@ -6,7 +6,7 @@ import { HAT_MOST, LEVEL_COUNT, LOOK_SPEEDS, readHats, type SaveData, type Setti
 import { isMode } from './score';
 
 /** The save without the view: an iPad and a PC of the same player can need different views, so each device keeps its own. */
-interface Shared extends Omit<SaveData, 'v' | 'hats' | 'hat' | 'settings'> {
+interface Shared extends Omit<SaveData, 'v' | 'began' | 'hats' | 'hat' | 'settings'> {
   settings: Omit<Settings, 'view'>;
   /** Both are missing in a copy of version 2.2 and older, which knows no hats. "Missing" means "unknown", and not "no hats". */
   hats?: number[];

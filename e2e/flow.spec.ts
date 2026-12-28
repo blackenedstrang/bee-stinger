@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { expect, openGame, state, test, typeName } from './fixtures';
@@ -8,7 +9,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `e2e/shots/${
 const save = (finished: number, more: Record<string, unknown> = {}) => ({ v: 2, finished, honey: 40, ...more });
 const toHive = async (page: Page) => { await page.getByTestId('play').tap(); if (await page.getByTestId('mode-normal').isVisible()) await page.getByTestId('mode-normal').tap(); };
 
-test('a new player: title, name, story, beehive, level 1 with two thumbs, home, and the game remembers it', async ({ page }) => {
+test('a new player: title, name, story, out of the beehive with two thumbs, and straight on to the next level', async ({ page }) => {
   test.setTimeout(300_000);
   await openGame(page);
   await shot(page, 'page-title');
@@ -16,35 +17,79 @@ test('a new player: title, name, story, beehive, level 1 with two thumbs, home, 
   await typeName(page, 'Jake Bee');
   await page.getByTestId('mode-normal').tap();
   for (let i = 0; i < 2; i++) { await expect(page.getByTestId('story')).toBeVisible(); await page.waitForTimeout(600); await page.getByTestId('story').tap({ timeout: 5000 }); }
+  // The story starts in the beehive. There is no honey here, so there are no buttons for it.
+  await expect.poll(async () => (await state(page))?.n, { timeout: 20_000 }).toBe(11);
+  await expect(page.getByTestId('btn-sting')).toBeVisible();
+  await expect(page.getByTestId('btn-honey')).toBeHidden();
+  await expect(page.getByTestId('btn-build')).toBeHidden();
+  await shot(page, 'level-beehive');
+  const r = await playWithThumbs(page, 200_000);
+  console.log('the beehive with thumbs', JSON.stringify(r));
+  expect(r.won).toBe(true);
+  await expect(page.getByTestId('done-next')).toBeVisible({ timeout: 15_000 });
+  await shot(page, 'page-done');
+  // Nobody touches anything: the next level starts by itself.
+  await expect.poll(async () => (await state(page))?.n, { timeout: 25_000 }).toBe(1);
+  await page.getByTestId('btn-pause').tap();
+  await page.getByTestId('quit').tap();
+  await expect(page.getByTestId('levels')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Hello, Jake Bee!')).toBeVisible({ timeout: 40_000 });
+  await page.getByTestId('play').tap();
+  await page.getByTestId('levels').tap();
+  await expect(page.getByTestId('level-11')).toBeEnabled();
+  await expect(page.getByTestId('level-1')).toBeEnabled();
+  await expect(page.getByTestId('level-2')).toBeDisabled();
+  await expect(page.getByTestId('level-endless')).toBeDisabled();
+  // The game counted what happened in this level.
+  await page.getByTestId('best-bees').tap();
+  await page.getByTestId('my-stats').tap();
+  await expect(page.getByTestId('stat-won')).toHaveText('1');
+  await expect(page.getByTestId('stat-finished')).toHaveText('1 of 11');
+  await expect(page.getByTestId('stat-time')).toHaveText(/ (s|min)$/);
+});
+
+test('level 2 with two thumbs, up to the boss and home', async ({ page }) => {
+  test.setTimeout(560_000);
+  await openGame(page, save(0, { began: true }));
+  await toHive(page);
+  // The door of the next level is right in front of the bee, so the stick alone brings it there.
   await expect(page.getByTestId('levels')).toBeVisible();
   await shot(page, 'hive-new');
-  // The first door is right in front of the bee, so the stick alone brings it there.
   const box = (await page.getByTestId('stick').boundingBox())!, cdp = await page.context().newCDPSession(page);
   const at = (y: number) => [{ x: box.x + 160, y, id: 1 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(640) });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(560) });
   await expect.poll(async () => (await state(page))?.n, { timeout: 20_000 }).toBe(1);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  const r = await playWithThumbs(page, 200_000);
-  console.log('level 1 with thumbs', JSON.stringify(r));
+  const r = await playWithThumbs(page, 450_000);
+  console.log('level 2 with thumbs', JSON.stringify(r));
   expect(r.won).toBe(true);
-  await expect(page.getByTestId('done-map')).toBeVisible({ timeout: 15_000 });
-  await shot(page, 'page-done');
-  await page.getByTestId('done-map').tap();
+  await page.getByTestId('done-home').tap({ timeout: 15_000 });
   await expect(page.getByTestId('levels')).toBeVisible();
-  await page.reload();
-  await expect(page.getByText('Hello, Jake Bee!')).toBeVisible({ timeout: 40_000 });
-  await page.getByTestId('play').tap();
+});
+
+test('the open world: animals become friends, a gate leads to another land, and both stay after a new start', async ({ page }) => {
+  test.setTimeout(150_000);
+  const bee = (code: string) => page.evaluate((c) => new Function('w', c)((window as any).__bee.world()), code);
+  await openGame(page, save(10));
+  await toHive(page);
   await page.getByTestId('levels').tap();
-  await expect(page.getByTestId('level-2')).toBeEnabled();
-  await expect(page.getByTestId('level-3')).toBeDisabled();
-  // The game counted what happened in this level.
-  await page.getByTestId('best-bees').tap();
-  await page.getByTestId('my-stats').tap();
-  await expect(page.getByTestId('stat-won')).toHaveText('1');
-  await expect(page.getByTestId('stat-bosses')).toHaveText('1');
-  expect(Number(await page.getByTestId('stat-bears').innerText())).toBeGreaterThan(0);
-  await expect(page.getByTestId('stat-time')).toHaveText(/ (s|min)$/);
+  await shot(page, 'page-levels-all');
+  await page.getByTestId('level-endless').tap();
+  await expect.poll(async () => (await state(page))?.time ?? 0, { timeout: 30_000 }).toBeGreaterThan(0.2);
+  await bee('w.foes.length = 0; const a = w.animals.find((q) => q.kind === "hedgehog"), b = w.bee; b.x = a.x + 2.5; b.z = a.z; b.y = w.ground(b.x, b.z);');
+  await expect(page.getByText('the hedgehog is your friend!')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('1 of 10')).toBeVisible();
+  await shot(page, 'open-world-friend');
+  await bee('const g = w.gates[0], b = w.bee; b.x = g.x; b.z = g.z + 2; b.y = w.ground(b.x, b.z);');
+  await expect.poll(() => bee('return w.def.wild.land'), { timeout: 30_000 }).toBe(1);
+  expect(await bee('return w.animals.filter((a) => a.follows).map((a) => a.kind).join()')).toBe('hedgehog');
+  await page.reload();
+  await page.getByTestId('play').tap({ timeout: 40_000 });
+  await page.getByTestId('levels').tap();
+  await page.getByTestId('level-endless').tap();
+  await expect.poll(() => bee('return w ? w.def.wild.land + " " + w.animals.filter((a) => a.follows).length : ""'), { timeout: 30_000 }).toBe('1 1');
 });
 
 test('pause, go on, start again, and fly home', async ({ page }) => {
@@ -70,7 +115,7 @@ test('pause, go on, start again, and fly home', async ({ page }) => {
 });
 
 test('settings stay after a restart, and all levels open with the switch', async ({ page }) => {
-  await openGame(page, save(0));
+  await openGame(page, save(0, { began: true }));
   await toHive(page);
   for (let i = 0; i < 2; i++) if (await page.getByTestId('story').isVisible()) { await page.waitForTimeout(500); await page.getByTestId('story').tap(); }
   await page.getByTestId('levels').tap();

@@ -1,5 +1,5 @@
 /**
- * The faces of the four buttons. Each one is a thing from the game with a few layers, and only transform and opacity move.
+ * The faces of the five buttons. Each one is a thing from the game with a few layers, and only transform and opacity move.
  * So the iPad moves the finished layers and paints nothing again. buttons.css says how they move.
  */
 import './buttons.css';
@@ -28,9 +28,13 @@ const GRAB = `<span class="thing"><img alt="" draggable="false"></span>`
   + finger('one', 'M22 40 C14 30 10 20 14 15 C19 11 25 20 29 34 Z') + finger('two', 'M27 36 C24 22 25 10 31 9 C37 9 38 22 36 36 Z') + finger('three', 'M34 35 C38 22 44 13 49 15 C54 19 49 31 42 41 Z')
   + layer('palm', `<path d="M17 42 C20 32 44 31 47 42 C50 53 42 61 32 61 C22 61 14 53 17 42 Z" fill="#ffd34d" ${O}/><ellipse cx="32" cy="48" rx="8" ry="6" fill="#ff9f8a"/><path d="M22 59 C28 63 36 63 42 59" stroke="#3b2314" stroke-width="4" fill="none" stroke-linecap="round"/>`);
 
-const FACES: Record<ActionKey, string> = { sting: STING, up: UP, honey: HONEY, grab: GRAB };
+/** Three bricks of honey. The top one drops into its place. */
+const brick = (x: number, y: number) => `<path d="M${x} ${y + 4} L${x + 5} ${y} H${x + 25} L${x + 29} ${y + 4} V${y + 16} L${x + 25} ${y + 20} H${x + 5} L${x} ${y + 16} Z" fill="#ffb21f" ${O}/><path d="M${x + 6} ${y + 6} H${x + 16}" stroke="#fff3b0" stroke-width="3.5" stroke-linecap="round"/>`;
+const BUILD = layer('low', brick(2, 39) + brick(33, 39)) + layer('brick', brick(17.5, 17)) + layer('plus', `<path d="M47 2 H54 V9 H61 V16 H54 V23 H47 V16 H40 V9 H47 Z" fill="#fff" ${O}/>`);
+
+const FACES: Record<ActionKey, string> = { sting: STING, up: UP, honey: HONEY, grab: GRAB, build: BUILD };
 /** The colors of the drops that jump out of a button. */
-const DROPS: Record<ActionKey, string> = { sting: '#ff7a4a', up: '#dff8ff', honey: '#ffb21f', grab: '#ffd34d' };
+const DROPS: Record<ActionKey, string> = { sting: '#ff7a4a', up: '#dff8ff', honey: '#ffb21f', grab: '#ffd34d', build: '#ffb21f' };
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export interface Face {

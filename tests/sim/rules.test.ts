@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Hive } from '../../src/sim/hive';
-import { LEVELS } from '../../src/sim/levels';
+import { HOME, LEVELS } from '../../src/sim/levels';
 import { T } from '../../src/sim/tuning';
 import type { Input, ZoneKind } from '../../src/sim/types';
 import { NO_INPUT, World } from '../../src/sim/world';
@@ -49,8 +49,27 @@ describe('the bee', () => {
 
 describe('sting, honey, and boxes', () => {
   const withBear = (far: number) => { const w = level(1, 'bears'); w.foes = []; const z = w.zones[1]!.z0 - 10; put(w, w.slice(z).cx, z); const at = { x: w.bee.x, y: 0, z: z - far }; at.y = w.ground(at.x, at.z); return { w, bear: w.addFoe('bear', at, 1) }; };
-  it('one sting is enough for a bear, near and far', () => {
-    for (const far of [3, 14]) { const { w, bear } = withBear(far); run(w, 1, { sting: true }); expect(bear.state, String(far)).toBe('down'); }
+  const poke = (w: World) => { w.step(DT, { ...NO_INPUT, sting: true }); run(w, 0.45); };
+  it('one sting from near beats a bear, and from far away it needs two', () => {
+    const close = withBear(3); poke(close.w); expect(close.bear.state).toBe('down');
+    const { w, bear } = withBear(12);
+    poke(w); expect([bear.state === 'down', bear.mad > 0]).toEqual([false, true]);
+    poke(w); expect(bear.state).toBe('down');
+  });
+  it('one sting from far away beats a bear that sticks in honey', () => {
+    const { w, bear } = withBear(12);
+    run(w, 1, { honey: true }); expect(bear.state).toBe('stuck');
+    poke(w); expect(bear.state).toBe('down');
+  });
+  it('a bear hops two times before it rests, and it does not rest for long', () => {
+    const { w, bear } = withBear(5); const seen: string[] = []; let rest = 0;
+    for (let k = 0; k < 60 * 4 && !(rest && bear.state === 'walk'); k++) { w.bee.safe = 9; w.step(DT, NO_INPUT); if (seen.at(-1) !== bear.state) seen.push(bear.state); if (bear.state === 'rest') rest += DT; }
+    expect(seen.slice(seen.indexOf('crouch'))).toEqual(['crouch', 'hop', 'crouch', 'hop', 'rest', 'walk']);
+    expect(rest).toBeLessThan(0.7);
+  });
+  it('a boss that lost half of its lives attacks two times before it is tired', () => {
+    const rows = (lives: number) => { const w = fight(4), o = w.boss!; o.lives = lives; w.bee.safe = 1e9; let acts = 0, was = ''; for (let k = 0; k < 60 * 20 && o.state !== 'tired'; k++) { w.step(DT, NO_INPUT); if (o.state === 'act' && was !== 'act') acts++; was = o.state; } return acts; };
+    expect([rows(4), rows(2)]).toEqual([1, 2]);
   });
   it('honey holds a bear for 5 seconds', () => {
     const { w, bear } = withBear(12);
@@ -79,12 +98,32 @@ describe('sting, honey, and boxes', () => {
     expect(d.open).toBe(1);
     expect(Math.hypot(k.x - s.x, k.z - s.z)).toBeLessThan(0.1);
   });
+  it('after the siren the bears come from everywhere in their zone, so the last one is never out of reach', () => {
+    const w = level(3, 'siren'), q = w.zones[1]!, z = q.z1 + 6; put(w, w.slice(z).cx, z); w.foes = []; w.bee.safe = 1e9;
+    const last = w.addFoe('bear', { x: w.bee.x, y: 0, z: z + 36 }, 1);
+    run(w, 9); expect(Math.hypot(last.x - w.bee.x, last.z - w.bee.z)).toBeLessThan(10);
+  });
   it('the sleeping bear always wakes up, and the door opens after four bears', () => {
     const w = level(3, 'siren'), bear = w.foes[0]!, z = bear.z + 20;
     put(w, w.slice(z).cx, z); w.hitFoe(bear);
     expect(bear.siren).toBe(true);
     for (let k = 0; k < 10; k++) { w.bee.safe = 9; const f = w.foes.find((q) => q.state !== 'down'); if (f) w.hitFoe(f); run(w, 1.2); }
     expect(w.doors.find((d) => d.need === 'foes')!.open).toBe(1);
+  });
+});
+
+describe('the first level', () => {
+  it('has only baby bear-bats, no honey, and no closed door', () => {
+    const w = new World(HOME, 'normal', 80);
+    expect(new Set(w.foes.map((f) => f.kind))).toEqual(new Set(['baby']));
+    expect([w.bee.honey, w.flowers.length, w.chest, w.items.length]).toEqual([0, 0, null, 0]);
+    expect(w.doors.every((d) => d.open === 1)).toBe(true);
+    w.step(DT, { ...NO_INPUT, honey: true, sting: true }); expect(w.shots).toHaveLength(0);
+  });
+  it('ends at the way out, also for a bee that flies past everybody', () => {
+    const w = new World(HOME); w.foes = []; let won = 0;
+    for (let k = 0; k < 60 * 60 && w.phase !== 'done'; k++) { w.bee.x = w.slice(w.bee.z).cx; w.step(DT, { ...NO_INPUT, z: 1 }); }
+    won += w.news.filter((n) => n.type === 'won').length; expect([w.phase, won]).toEqual(['done', 1]);
   });
 });
 
