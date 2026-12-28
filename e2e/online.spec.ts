@@ -19,7 +19,7 @@ const win = async (page: Page, n: number) => {
   await page.evaluate((k) => (window as any).__bee.start(k), n);
   await expect.poll(async () => (await state(page))?.time ?? 0, { timeout: 20_000 }).toBeGreaterThan(0.2);
   await page.evaluate(() => (window as any).__bee.world().news.push({ type: 'won' }));
-  await page.getByTestId('done-map').tap({ timeout: 15_000 });
+  await page.getByTestId('done-home').tap({ timeout: 15_000 });
   await expect(page.getByTestId('levels')).toBeVisible();
 };
 
@@ -124,10 +124,10 @@ test('a second iPad gets the progress with the code, and both share it', async (
   await second.context().close();
 });
 
-test('an endless score stands in the list of the best bees, and the player can change the name', async ({ page }) => {
+test('a score of the open world stands in the list of the best bees, and the player can change the name', async ({ page }) => {
   test.setTimeout(120_000);
   await openGame(page, save(10));
-  await page.evaluate(() => (window as any).__bee.endless(4, 0));
+  await page.evaluate(() => (window as any).__bee.wild(0));
   await expect.poll(async () => (await state(page))?.time ?? 0, { timeout: 20_000 }).toBeGreaterThan(0.2);
   await page.evaluate(() => { (window as any).__bee.world().score = 540; });
   await page.getByTestId('btn-pause').tap();
@@ -146,7 +146,7 @@ test('an endless score stands in the list of the best bees, and the player can c
   await expect(page.getByTestId('best-me')).toContainText(name, { timeout: 15_000 });
   await shot(page, 'online-best');
   await page.getByTestId('mode-hard').tap();
-  await expect(page.getByText('Play Endless')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Play in the Open World')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('best-me')).toHaveCount(0);
   await page.getByTestId('my-stats').tap();
   await expect(page.getByTestId('stat-normal')).toHaveText('540');
@@ -161,7 +161,8 @@ test('an endless score stands in the list of the best bees, and the player can c
 test('a visitor sends nothing, and the store of the service worker never holds an answer of the API', async ({ page }) => {
   const calls: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.method()); });
-  await openGame(page);
+  // This visitor has left the beehive before, but has no name yet.
+  await openGame(page, save(0, { began: true }), null);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.getByTestId('play').tap();
   await expect(page.getByTestId('name-field')).toBeVisible();

@@ -209,7 +209,8 @@ export function createPad(): Pad {
     if (mouse && e.button !== 0) return;
     if (build) {
       // A tap on a picture builds it. A tap next to the pictures closes the wheel and does nothing else.
-      over(e);
+      const r = el.getBoundingClientRect();
+      wheel.tap(e.clientX - r.left, e.clientY - r.top);
       const none = !wheel.choice;
       endBuild(true);
       // Another button still does its own work.

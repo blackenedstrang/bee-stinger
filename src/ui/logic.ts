@@ -81,6 +81,8 @@ export function wheelAt(dx: number, dy: number): ShapeKind | null {
   for (const p of WHEEL.places) { const same = (dx * p.x + dy * p.y) / (len * Math.hypot(p.x, p.y)); if (same > near) { near = same; best = p.kind; } }
   return best;
 }
+/** The shape under a tap, or null next to the pictures. A tap needs the picture itself, and not only its direction. */
+export const shapeUnder = (dx: number, dy: number): ShapeKind | null => WHEEL.places.find((p) => Math.hypot(dx - p.x, dy - p.y) < WHEEL.size * 0.6)?.kind ?? null;
 /** The place of a caught mouse on the wheel. It never goes far out, so a short move back is enough to choose another picture. */
 export function wheelPush(x: number, y: number): { x: number; y: number } { const k = Math.min(1, FAR / (Math.hypot(x, y) || 1)); return { x: x * k, y: y * k }; }
 /** Hold the Honey button this long to open the wheel. A shorter touch throws honey. */

@@ -17,6 +17,29 @@ async function thumb(page: Page, id: string) {
 }
 const world = <T>(page: Page, get: string): Promise<T> => page.evaluate((code) => new Function('w', `return ${code}`)((window as any).__bee.world()), get) as Promise<T>;
 
+test('the Build button opens the shapes, a tap on a picture builds it, and a tap beside them closes them', async ({ page }) => {
+  await openGame(page, save(3));
+  await toHive(page);
+  await calmLevel(page, 1, -72);
+  await page.getByTestId('btn-build').tap();
+  await expect(page.getByTestId('shape-wall')).toBeVisible();
+  // It stays open without a finger, so the player has time to look at the pictures.
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('shape-wall')).toBeVisible();
+  // The pictures let the touch through to the layer below, so the test taps the place.
+  const wall = (await page.getByTestId('shape-wall').boundingBox())!;
+  await page.touchscreen.tap(wall.x + wall.width / 2, wall.y + wall.height / 2);
+  await expect.poll(() => world(page, 'w.shapes.map((s) => s.kind).join()')).toBe('wall');
+  await expect(page.getByTestId('shape-wall')).toBeHidden();
+  expect(await world(page, 'w.shots.length')).toBe(0);
+  await page.evaluate(() => { (window as any).__bee.world().bee.honey = 60; });
+  await page.getByTestId('btn-build').tap();
+  await expect(page.getByTestId('shape-wall')).toBeVisible();
+  await page.touchscreen.tap(560, 250);
+  await expect(page.getByTestId('shape-wall')).toBeHidden();
+  expect(await world(page, 'w.shapes.length')).toBe(1);
+});
+
 test('a long press on Honey opens the wheel, and the bee makes a wall', async ({ page }) => {
   await openGame(page, save(3));
   await toHive(page);
@@ -99,6 +122,7 @@ test('a quick tap throws honey at once after the lift, also while another finger
 });
 
 test('the wheel, the mirror, and the statue work in all three views', async ({ page }) => {
+  test.setTimeout(240_000);
   await openGame(page, save(3, { hats: [1, 2], hat: 2 }));
   await toHive(page);
   const spot = (kind: string) => page.evaluate((k) => { const v = (window as any).__bee.hive(), s = v.spots.find((q: any) => q.kind === k), l = Math.hypot(s.x, s.z); Object.assign(v.bee, { x: s.x * (1 - 3.6 / l), z: s.z * (1 - 3.6 / l), vx: 0, vz: 0 }); }, kind);

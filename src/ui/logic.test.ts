@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freshSave, HOME_LEVEL, levelAfter, placeOf } from '../core/save';
-import { buttonCircles, followThumb, heartState, lookTurn, nodeState, pageMs, stickValue, STORY_MAX_MS } from './logic';
+import { buttonCircles, followThumb, heartState, lookTurn, nodeState, pageMs, stickValue, STORY_MAX_MS, shapeUnder, WHEEL } from './logic';
 
 describe('stickValue', () => {
   it('is zero in the dead zone and full at the rim and beyond', () => {
@@ -61,6 +61,10 @@ describe('levels and hearts', () => {
     const s = { ...freshSave(), finished: 2 };
     expect([1, 3, 4].map((n) => nodeState(s, n))).toEqual(['done', 'next', 'locked']);
     expect(nodeState({ ...s, openAll: true }, 7)).toBe('open');
+  });
+  it('a tap builds only on a picture, and not far away in its direction', () => {
+    for (const p of WHEEL.places) { expect(shapeUnder(p.x, p.y)).toBe(p.kind); expect(shapeUnder(p.x + 20, p.y - 15)).toBe(p.kind); expect(shapeUnder(p.x * 3, p.y * 3)).toBe(null); }
+    expect(shapeUnder(0, 0)).toBe(null);
   });
   it('a new player starts in the beehive, which is level 1, and each level leads to the next one', () => {
     const s = freshSave();
