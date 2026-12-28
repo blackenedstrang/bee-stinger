@@ -36,6 +36,8 @@ export interface Foe extends Vec {
   /** True while a bear holds the siren. */
   siren: boolean;
   vy: number; zone: number; helper: boolean;
+  /** Only for bears: stings from far away that it took, and the seconds that it stays furious because of the last one. */
+  sore: number; mad: number;
 }
 
 export type BossKind = 'boulder' | 'crystal' | 'siren' | 'lava' | 'leaf' | 'goo' | 'snow' | 'jungle' | 'moon' | 'king';

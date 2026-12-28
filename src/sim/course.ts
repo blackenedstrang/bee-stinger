@@ -68,7 +68,7 @@ export function buildCourse(def: LevelDef, mode: Mode): Course {
     switch (q.kind) {
       case 'start': row(2, 0.5, 0.85); break;
       case 'flowers': row(8); foe('baby', i, zAt(0.55), 0.5); if (def.n > 1 || i > 2) foe('bear', i, zAt(0.75), -0.3); if (extra) foe('baby', i, zAt(0.8), -0.5); door(i, 'flowers', Math.ceil(8 * T.flower.share)); break;
-      case 'bears': row(4); foe('bear', i, zAt(0.45), -0.4); foe('bear', i, zAt(0.7), 0.4); if (def.n > 1) foe('bear', i, zAt(0.85), 0); if (def.n > 4) foe('baby', i, zAt(0.6), 0.5); if (extra) foe('bat', i, zAt(0.8), 0.6); box(at(zAt(0.2), 0.45)); break;
+      case 'bears': row(4); foe('bear', i, zAt(0.45), -0.4); foe('bear', i, zAt(0.7), 0.4); if (def.n > 1) foe('bear', i, zAt(0.85), 0); if (def.n > 3) foe('bear', i, zAt(0.92), -0.5); if (def.n > 4) foe('baby', i, zAt(0.6), 0.5); if (extra) foe('bat', i, zAt(0.8), 0.6); box(at(zAt(0.2), 0.45)); break;
       case 'siren': row(4); foe('bear', i, zAt(0.5), 0, true); door(i, 'foes'); break;
       case 'boxes': {
         const d = door(i, 'switch');

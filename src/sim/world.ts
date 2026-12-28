@@ -94,7 +94,7 @@ export class World implements WorldView {
   }
   say(line: string): void { this.news.push({ type: 'say', line }); }
   addFoe(kind: FoeKind, at: Vec, zone: number, state: FoeState = 'walk', helper = false): Foe {
-    const f: Foe = { id: this.id++, kind, state, x: at.x, y: at.y, z: at.z, yaw: Math.PI, t: this.rng() * 1.5, siren: false, vy: 0, zone, helper };
+    const f: Foe = { id: this.id++, kind, state, x: at.x, y: at.y, z: at.z, yaw: Math.PI, t: this.rng() * 1.5, siren: false, vy: 0, zone, helper, sore: 0, mad: 0 };
     this.foes.push(f);
     return f;
   }
@@ -364,10 +364,18 @@ export class World implements WorldView {
     const q = this.c.zones[f.zone];
     if (q?.kind === 'siren' && !f.helper) this.wave.set(f.zone, (this.wave.get(f.zone) ?? 0) + 1);
   }
+  /** A sting from far away. A bear on its feet only gets furious from the first one. A bear in honey cannot dodge, so one is enough. */
+  private shotFoe(f: Foe): void {
+    if (f.kind !== 'bear' || f.state === 'sleep' || f.state === 'stuck' || ++f.sore >= T.bear.far) { this.hitFoe(f); return; }
+    f.mad = T.bear.mad; if (f.state === 'rest') this.set(f, 'walk');
+    this.sfx('bossHit', f); this.burst('spark', f, 1.6);
+    if (!this.madTold) { this.madTold = true; this.say('mad'); }
+  }
+  private madTold = false;
   private set(f: { state: string; t: number }, state: FoeState): void { f.state = state; f.t = 0; }
   private moveFoe(f: Foe, dt: number): void {
     const b = this.bee, q = this.c.zones[f.zone]!, dist = flat(f, b), W = this.mode.warn, V = this.mode.speed;
-    f.t += dt;
+    f.t += dt; f.mad = Math.max(0, f.mad - dt);
     const near = b.z < q.z0 + 6 && b.z > q.z1 - 5 && b.hearts > 0;
     const walk = (goal: { x: number; z: number }, speed: number) => {
       const want = yawTo(goal.x - f.x, goal.z - f.z);
@@ -381,14 +389,14 @@ export class World implements WorldView {
           break;
         case 'walk':
           // Honey smells better than a bee.
-          if (bait) { if (flat(bait, f) > 1.9) walk(bait, T.bear.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); } } else if (near && dist < T.bear.sight) { walk(b, T.bear.speed * V); if (dist < T.bear.hopRange && f.t > 0.4) { this.set(f, 'crouch'); this.sfx('crouch', f); } }
+          if (bait) { if (flat(bait, f) > 1.9) walk(bait, T.bear.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); } } else if (near && (dist < T.bear.sight || q.kind === 'siren')) { walk(b, T.bear.speed * V * (f.mad > 0 ? T.bear.rage : 1)); this.weave(f, dist, dt); if (dist < T.bear.hopRange && f.t > 0.4) { this.set(f, 'crouch'); this.sfx('crouch', f); } }
           break;
-        case 'crouch': f.yaw = turn(f.yaw, yawTo(b.x - f.x, b.z - f.z), dt * 3); if (f.t > T.bear.crouch * W) { this.set(f, 'hop'); f.vy = this.theme === 'moon' ? 9 : 5.5; } break;
+        case 'crouch': f.yaw = turn(f.yaw, yawTo(b.x - f.x, b.z - f.z), dt * 5); if (f.t > T.bear.crouch * W) { this.set(f, 'hop'); f.vy = this.theme === 'moon' ? 9 : 5.5; } break;
         case 'hop': {
           const g = this.theme === 'moon' ? 14 : 18;
           f.vy -= g * dt; f.y += f.vy * dt; f.x -= Math.sin(f.yaw) * 6.5 * V * dt; f.z -= Math.cos(f.yaw) * 6.5 * V * dt;
           if (dist < T.bear.hit && Math.abs(b.y - f.y) < 1.7) this.hurt(T.bear.damage, f, true);
-          if (f.y <= ground && f.vy < 0) { this.set(f, 'rest'); this.sfx('stomp', f); this.burst('dust', f); if (dist < 8) this.news.push({ type: 'shake', power: 0.25 }); }
+          if (f.y <= ground && f.vy < 0) { this.land(f, dist); this.sfx('stomp', f); this.burst('dust', f); if (dist < 8) this.news.push({ type: 'shake', power: 0.25 }); }
           break;
         }
         case 'rest': if (f.t > T.bear.rest) this.set(f, 'walk'); break;
@@ -425,6 +433,21 @@ export class World implements WorldView {
     f.x = clamp(f.x, s.cx - s.half + 1.2, s.cx + s.half - 1.2);
     if (q.kind === 'siren' && f.state === 'down' && f.t - dt <= 0.8 && f.t > 0.8 && !f.helper) { const made = this.wave.get(1000 + f.zone) ?? 0; if (made > 0 && made < this.waveSize() - 1) this.reinforce(f.zone); }
   }
+  /** A bear runs in curves until it is close. */
+  private weave(f: Foe, dist: number, dt: number): void {
+    if (dist < T.bear.hopRange || f.mad > 0) return;
+    const v = Math.cos(this.time * 2.4 + f.id * 1.9) * T.bear.weave * dt;
+    f.x += Math.cos(f.yaw) * v; f.z -= Math.sin(f.yaw) * v;
+  }
+  /** How many hops each bear made without a rest. */
+  private hops = new Map<number, number>();
+  /** After a hop a bear hops again at once, if the bee is still near. It rests only after a few hops. */
+  private land(f: Foe, dist: number): void {
+    const n = (this.hops.get(f.id) ?? 0) + 1, again = n < this.mode.hops && dist < T.bear.hopRange + 4 && this.bee.hearts > 0;
+    this.hops.set(f.id, again ? n : 0);
+    this.set(f, again ? 'crouch' : 'rest');
+    if (again) f.t = Math.max(0, T.bear.crouch - T.bear.again) * this.mode.warn;
+  }
   private wake(f: Foe): void { this.set(f, 'rest'); f.siren = true; this.sfx('siren', f); this.say('siren'); this.reinforce(f.zone); this.reinforce(f.zone); }
   /** One more bear comes to the siren. */
   private reinforce(zone: number): void {
@@ -459,8 +482,13 @@ export class World implements WorldView {
     o.t += dt; o.safe = Math.max(0, o.safe - dt);
     const g = A.mid.y, face = (rate: number) => { o.yaw = turn(o.yaw, yawTo(goal.x - o.x, goal.z - o.z), rate * dt); };
     const go = (v: number) => { o.x -= Math.sin(o.yaw) * v * dt; o.z -= Math.cos(o.yaw) * v * dt; };
-    const to = (state: Boss['state']) => { o.state = state; o.t = 0; };
-    const touch = (r: number) => { if (dist < r && b.y < o.y + size * 1.7 && b.y + 1.2 > o.y) this.hurt(B.damage, o); };
+    const to = (state: Boss['state']) => {
+      // A boss that lost half of its lives makes two attacks in a row before it gets tired.
+      if (state === 'tired' && o.state === 'act' && o.lives <= o.max / 2 && !this.row) { this.row = true; o.attack = plan.attacks[this.nextAttack++ % plan.attacks.length]!; o.state = 'warn'; o.t = B.warn * W * 0.35; this.sfx('warn', o); return; }
+      if (state === 'tired') this.row = false;
+      o.state = state; o.t = 0;
+    };
+    const touch = (r: number) => { if (dist < r && b.y < o.y + size * 1.7 && b.y + 1.2 > o.y) this.hurt(o.kind === 'king' ? B.king : B.damage, o); };
     if (o.flies && o.state !== 'tired' && o.state !== 'stuck' && !(o.state === 'act' && o.attack === 'dive')) o.y += clamp(g + 4.6 + Math.sin(this.time * 1.7) * 0.6 - o.y, -4 * dt, 4 * dt);
     switch (o.state) {
       case 'intro': face(3); if (o.t > B.intro) to('wait'); break;
@@ -506,6 +534,8 @@ export class World implements WorldView {
     const s = this.c.slice(o.z);
     o.x = clamp(o.x, s.cx - s.half + size, s.cx + s.half - size);
   }
+  /** The boss is in the second attack of a row. */
+  private row = false;
   private atWall(o: Boss, size: number): boolean { const s = this.c.slice(o.z); return Math.abs(o.x - s.cx) > s.half - size - 0.3 || o.z > this.c.arena.z0 - 8.3 || o.z < this.c.arena.z1 + 8.3; }
   hitBoss(from: Vec): void {
     const o = this.boss;
@@ -529,7 +559,7 @@ export class World implements WorldView {
       s.t += dt;
       if (s.kind === 'ring') {
         s.r += T.boss.ringSpeed * this.mode.speed * dt;
-        if (Math.abs(flat(s, b) - s.r) < 0.7 && b.y < s.y + 0.8 && !this.sculpt.shelters(s, b)) this.hurt(T.boss.damage, s);
+        if (Math.abs(flat(s, b) - s.r) < 0.7 && b.y < s.y + 0.8 && !this.sculpt.shelters(s, b)) this.hurt(T.boss.king, s);
         return s.r < T.boss.ringEnd;
       }
       if (s.kind !== 'sting') s.vy -= (s.kind === 'honey' ? 12 : 8) * dt;
@@ -560,7 +590,7 @@ export class World implements WorldView {
         }
         return !out;
       }
-      if (s.kind === 'sting') { if (hit) { if (hit.foe) this.hitFoe(hit.foe); else this.hitBoss(s); return false; } if (out) this.burst('dust', s); return !out; }
+      if (s.kind === 'sting') { if (hit) { if (hit.foe) this.shotFoe(hit.foe); else this.hitBoss(s); return false; } if (out) this.burst('dust', s); return !out; }
       if (!hit && !out) return true;
       this.burst('honey', s); this.sfx('splat', s);
       for (const t of this.targets()) if (Math.hypot(t.at.x - s.x, t.at.y - s.y, t.at.z - s.z) < t.r + T.honey.splash) {

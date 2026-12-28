@@ -6,10 +6,11 @@ export const T = {
   sting: { pause: 0.32, near: 5, nearCone: 0.9, far: 45, farCone: 0.2, speed: 40, cost: 1 },
   honey: { cost: 8, speed: 20, splash: 2.6, hold: 5 /* designer */, holdBoss: 3, bossRest: 7, stomp: 10, lose: 0.1 },
   box: { reach: 3, throwSpeed: 19, home: 6 },
-  bear: { speed: 3.4, sight: 19, hopRange: 6, crouch: 0.75, hop: 0.6, rest: 1.5, hit: 1.9, damage: 1 /* designer */ },
-  bat: { speed: 3.6, sight: 24, keep: 9, pause: 3.4, screech: 0.8, goo: 10, blind: 2, damage: 0.5 },
-  baby: { speed: 4.6, sight: 17, damage: 0.5 },
-  boss: { intro: 2, wait: 1.9, warn: 1.15, tired: 2.6, safe: 2.4, damage: 0.5 /* designer, for the king */, charge: 11.5, roll: 8.5, dive: 12, ringSpeed: 8.5, ringEnd: 17, rock: 13, walk: 2.6 },
+  /** The designer wants strong bears: they do not get tired after one hop. `again`: the short crouch before the next hop of a row. `weave`: they run in curves, so a sting from far away can miss. */
+  bear: { speed: 4.5, sight: 23, hopRange: 7, crouch: 0.6, again: 0.28, hop: 0.6, rest: 0.55, weave: 2.6, far: 2 /* so many stings from far away beat it, but one from near */, mad: 2.5, rage: 1.7, hit: 1.9, damage: 1 /* designer */ },
+  bat: { speed: 4.4, sight: 26, keep: 9, pause: 2.5, screech: 0.7, goo: 12, blind: 2, damage: 0.5 },
+  baby: { speed: 5.4, sight: 18, damage: 0.5 },
+  boss: { intro: 2, wait: 1.35, warn: 0.95, tired: 1.5 /* designer: not tired for long */, safe: 2.4, damage: 1, king: 0.5 /* designer */, charge: 13, roll: 9.5, dive: 13.5, ringSpeed: 9.5, ringEnd: 17, rock: 14.5, walk: 3.4 },
   item: { reach: 2, power: 10 /* designer */, magnet: 10 /* designer */, pull: 13, bubble: 8, rise: 1.8, whistle: 15, helperSpeed: 12, helperSight: 14, chest: 2.4 },
   /** Shapes made of honey. `slow`: how fast the game runs while the wheel is open. `warn`: the last seconds, when a shape wobbles. */
   sculpt: {
@@ -20,4 +21,5 @@ export const T = {
   },
 } as const;
 export type Mode = 'normal' | 'hard';
-export const MODES: Record<Mode, { warn: number; speed: number; extra: number }> = { normal: { warn: 1, speed: 1, extra: 0 }, hard: { warn: 0.7, speed: 1.25, extra: 1 } };
+/** `hops`: how many times a bear hops before it rests. */
+export const MODES: Record<Mode, { warn: number; speed: number; extra: number; hops: number }> = { normal: { warn: 1, speed: 1, extra: 0, hops: 2 }, hard: { warn: 0.7, speed: 1.25, extra: 1, hops: 3 } };

@@ -32,18 +32,19 @@ export function lookTurn(dx: number, dy: number, speed: number, swapY: boolean):
   return { x: 0 - dx * k, y: 0 - dy * k * (swapY ? -1 : 1) };
 }
 
-export type ActionKey = 'sting' | 'up' | 'honey' | 'grab';
+export type ActionKey = 'sting' | 'up' | 'honey' | 'grab' | 'build';
 
 /** A round button: its size, and the place of its middle from the right and the bottom edge of the safe area. */
 export interface ButtonPlace { key: ActionKey; size: number; right: number; bottom: number }
 
 const STING = 142;
 const SMALL = 104;
+const BUILD = 92;
 const GAP = 9;
 const STING_RIGHT = 16 + STING / 2;
 const STING_BOTTOM = 26 + STING / 2;
 
-/** Sting sits in the corner. The other buttons stand around it in a tight arc: 0 is to its left, 90 is above it. */
+/** Sting sits in the corner. The other buttons stand around it in a tight arc: 0 is to its left, 90 is above it. Build stands behind the gap between Up and Honey. */
 export const BUTTONS: readonly ButtonPlace[] = [
   { key: 'sting', size: STING, right: STING_RIGHT, bottom: STING_BOTTOM },
   ...([['up', 0], ['honey', 50], ['grab', 100]] as const).map(([key, deg]) => {
@@ -51,6 +52,7 @@ export const BUTTONS: readonly ButtonPlace[] = [
     const a = (deg * Math.PI) / 180;
     return { key, size: SMALL, right: Math.round(STING_RIGHT + Math.cos(a) * far), bottom: Math.round(STING_BOTTOM + Math.sin(a) * far) };
   }),
+  { key: 'build', size: BUILD, right: STING_RIGHT + 191, bottom: STING_BOTTOM + 89 },
 ];
 
 export interface Insets { top: number; right: number; bottom: number; left: number }
@@ -87,6 +89,9 @@ export const HOLD_MS = 350;
 export const HOLD_LATE = 500;
 /** A thumb that moves farther than this before the wheel opens wants to look around, and not to build. */
 export const HOLD_SLOP = 50;
+
+/** The wheel that the Build button opened closes by itself after this time, because the game is slow while it is open. */
+export const BUILD_MS = 7000;
 
 export type NodeState = 'done' | 'next' | 'open' | 'locked';
 

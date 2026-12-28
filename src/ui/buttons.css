@@ -1,4 +1,4 @@
-/* The four buttons and the wheel. Only transform, translate, rotate, scale, and opacity change while the game runs. */
+/* The five buttons and the wheel. Only transform, translate, rotate, scale, and opacity change while the game runs. */
 /* The wheel and the buttons count from the corners of the whole screen. */
 .pad { position: absolute; inset: 0; }
 .act { position: absolute; pointer-events: auto; border-radius: 50%; }
@@ -16,6 +16,7 @@
 .act-up { --light: #dff6ff; --main: #7fcdf2; --deep: #3f94cc; }
 .act-honey { --light: #fff4c4; --main: #ffd860; --deep: #e59a0c; }
 .act-grab { --light: #efffd4; --main: #a9e06a; --deep: #5fae2c; }
+.act-build { --light: #ffe9f6; --main: #f7a8d8; --deep: #cf5fa6; }
 .pad[data-world="crystal"] .act-up { --light: #e6dcff; --main: #a992f2; --deep: #6a50c4; }
 .pad[data-world="crystal"] .act-honey { --light: #fff0d0; --main: #ffc97a; --deep: #d98434; }
 .pad[data-world="night"] .act-up { --light: #dbe4ff; --main: #8ea6f0; --deep: #4f63bc; }
@@ -108,6 +109,14 @@
 @keyframes open-one { to { transform: rotate(-9deg); } }
 @keyframes open-two { to { transform: scaleY(1.06); } }
 @keyframes open-three { to { transform: rotate(9deg); } }
+
+/* Build: a brick drops on the others. While the wheel is open, the button stays pressed. */
+.toy-build { inset: 13%; }
+.toy-build .brick { animation: lay 1.8s ease-in-out infinite; }
+.act-build.poor .toy { opacity: 0.6; }
+.act-build.poor .brick { animation: none; }
+.act-build.poor .skin { opacity: 0.55; }
+@keyframes lay { 0% { transform: translateY(-26%); } 22%, 100% { transform: none; } }
 
 /* ---------- the wheel of honey shapes ---------- */
 .wheel { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 2; animation: wheel-in 0.16s cubic-bezier(0.3, 1.5, 0.6, 1); }

@@ -51,7 +51,7 @@ describe('button arc', () => {
       expect(a.x - a.r).toBeGreaterThan(w * 0.44);
       expect(a.y - a.r).toBeGreaterThan(safe.top + 12 + 72);
     }
-    const [sting, ...small] = all;
+    const sting = all[0], small = all.filter((s) => s.key !== 'sting' && s.key !== 'build');
     for (const s of small) expect(gap(sting!, s)).toBeLessThan(14);
   });
 });
