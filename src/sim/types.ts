@@ -17,6 +17,10 @@ export interface Input {
   z: number;
   lookX: number; lookY: number;
   up: boolean; sting: boolean; honey: boolean; grab: boolean;
+  /** The wheel of shapes is open: 'open' without a choice, or the shape under the thumb. The game slows down meanwhile. */
+  wheel?: 'open' | ShapeKind;
+  /** The thumb let go over this shape: put it in front of the bee. */
+  place?: ShapeKind;
 }
 
 /** A place on the course: its middle, half its width, the floor, and the ceiling (Infinity in the open air). */
@@ -47,7 +51,7 @@ export interface Boss extends Vec {
 }
 
 /** sting and honey come from the bee. goo hides the view. rock hurts. ring grows on the ground: `r` is its radius. */
-export interface Shot extends Vec { id: number; kind: 'sting' | 'honey' | 'goo' | 'rock' | 'ring'; vx: number; vy: number; vz: number; r: number; t: number }
+export interface Shot extends Vec { id: number; kind: 'sting' | 'honey' | 'goo' | 'rock' | 'ring'; vx: number; vy: number; vz: number; r: number; t: number; /** Only for the super stinger: the enemies that it went through. The boss is 0. */ past?: number[] }
 
 export interface Flower extends Vec { full: boolean; arena: boolean }
 export interface Box extends Vec { id: number; vx: number; vy: number; vz: number; held: boolean; home: Vec; yaw: number }
@@ -59,7 +63,7 @@ export interface Bouncer extends Vec { t: number }
 /** A ring in the air or on the ground: the bee gets fast for a moment. */
 export interface Ring extends Vec { yaw: number; used: number }
 /** A platform in the air over a pit. Its top is at y. It moves by `dx` to both sides if `period` is not 0. */
-export interface Pad extends Vec { w: number; d: number; dx: number; period: number; phase: number; x0: number }
+export interface Pad extends Vec { w: number; d: number; dx: number; period: number; phase: number; x0: number; /** A place to find something, not a part of the way. */ ledge?: boolean }
 export interface Post extends Vec { on: boolean }
 /** A bee that flies with the player and talks. */
 export interface Friend extends Vec { line: string; said: boolean }
@@ -86,7 +90,9 @@ export type News =
   | { type: 'shake'; power: number }
   | { type: 'say'; line: string }
   | { type: 'tell'; text: string }
-  | { type: 'hurt' } | { type: 'back' } | { type: 'won' };
+  | { type: 'hurt' } | { type: 'back' } | { type: 'won' }
+  /** The bee opened a treasure chest and found the hat with this number. */
+  | { type: 'hat'; hat: number };
 
 /** The view reads this and changes nothing in it. */
 export interface WorldView {
@@ -98,6 +104,8 @@ export interface WorldView {
   readonly flowers: readonly Flower[]; readonly boxes: readonly Box[]; readonly switches: readonly Switch[]; readonly doors: readonly Door[];
   readonly bouncers: readonly Bouncer[]; readonly rings: readonly Ring[]; readonly pads: readonly Pad[]; readonly posts: readonly Post[];
   readonly solids: readonly Solid[]; readonly friends: readonly Friend[];
+  readonly items: readonly Item[]; readonly chest: Chest | null; readonly helpers: readonly Helper[]; readonly drops: readonly Drop[]; readonly gear: Gear;
+  readonly shapes: readonly Shape[]; readonly ghost: Ghost | null;
   /** z of the start (0) and of the far end (negative). */
   readonly endZ: number;
   slice(z: number): Slice;
@@ -107,4 +115,28 @@ export interface WorldView {
 
 /** The beehive between the levels. The doors stand in a circle around the middle of a round room. */
 export interface HiveDoor extends Vec { n: number; theme: Theme; yaw: number; open: boolean; done: boolean }
-export interface HiveView { readonly bee: Bee; readonly doors: readonly HiveDoor[]; readonly radius: number; readonly height: number; readonly finished: number; readonly crowned: boolean; readonly time: number }
+/** Two places in the room: the mirror with the hats, and the platform for the statue. */
+export interface HiveSpot extends Vec { kind: 'mirror' | 'statue'; yaw: number }
+export interface HiveView { readonly spots: readonly HiveSpot[]; readonly bee: Bee; readonly doors: readonly HiveDoor[]; readonly radius: number; readonly height: number; readonly finished: number; readonly crowned: boolean; readonly time: number }
+
+/* ---------- items ---------- */
+
+export type ItemKind = 'shield' | 'gold' | 'heart' | 'super' | 'magnet' | 'whistle' | 'bubble' | 'key';
+/** `got`: seconds since the bee took it, or -1 while it still waits. */
+export interface Item extends Vec { kind: ItemKind; got: number; zone: number }
+/** The hidden chest of a level. `open`: seconds since it was opened, or -1. */
+export interface Chest extends Vec { yaw: number; hat: number; open: number }
+/** What the bee carries: a shield, a key, and the seconds that are left of each power. */
+export interface Gear { shield: boolean; key: boolean; power: number; magnet: number; bubble: number }
+/** A friend bee that came because of the whistle. `stung`: seconds since its last sting. `left`: seconds until it flies home. */
+export interface Helper extends Vec { id: number; yaw: number; left: number; stung: number; speed: number }
+/** A drop of honey on its way from a flower to the bee. */
+export interface Drop extends Vec { id: number; t: number; flower: Flower }
+
+/* ---------- things made of honey ---------- */
+
+export type ShapeKind = 'wall' | 'step' | 'bear';
+/** y is the bottom, except for a step: there it is the top. `t` runs from 0 to `life`, then the shape is melted. `foot` is the ground under it. */
+export interface Shape extends Vec { id: number; kind: ShapeKind; yaw: number; t: number; life: number; foot: number; /** Seconds since something hit it or the bee went through it. */ hit: number }
+/** Where the chosen shape would stand. `why` says what is wrong. */
+export interface Ghost extends Vec { kind: ShapeKind; yaw: number; foot: number; ok: boolean; why: '' | 'honey' | 'place' }

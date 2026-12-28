@@ -4,7 +4,8 @@ import { renderSfx, SFX_LIMIT, SFX_NO_RESTART } from './sfx';
 import { buzzSound } from './buzz';
 import { LINES } from './lines';
 
-export type Sfx = 'jump'|'buzz'|'sting'|'shoot'|'collect'|'hurt'|'stomp'|'crouch'|'splat'|'lick'|'enemyDown'|'siren'|'snore'|'quake'|'warn'|'screech'|'blob'|'bossHit'|'bossDown'|'summon'|'door'|'button'|'lever'|'bell'|'checkpoint'|'exitOpen'|'win'|'lose'|'tap'|'empty'|'dash';
+export type Sfx = 'jump'|'buzz'|'sting'|'shoot'|'collect'|'hurt'|'stomp'|'crouch'|'splat'|'lick'|'enemyDown'|'siren'|'snore'|'quake'|'warn'|'screech'|'blob'|'bossHit'|'bossDown'|'summon'|'door'|'button'|'lever'|'bell'|'checkpoint'|'exitOpen'|'win'|'lose'|'tap'|'empty'|'dash'
+  |'item'|'heart'|'power'|'bubble'|'pop'|'key'|'whistle'|'shield'|'locked'|'chest'|'sculpt'|'melt'|'drip';
 export type Track = 'title'|'hive'|'forest'|'cave'|'moon'|'boss'|'king'|'ending';
 export interface Audio {
   unlock(): void;                       // call on a tap; also sets navigator.audioSession.type = 'playback'

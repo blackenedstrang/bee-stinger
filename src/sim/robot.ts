@@ -6,6 +6,8 @@ import type { World } from './world';
 /** `atOnce`: the plan already points to the goal, without the time of a turn. The side view needs it, because the stick alone gives the direction there. */
 export function createRobot(skill = 1, atOnce = false): (w: World, dt: number) => Input {
   let press = 0, stuckFor = 0, lastZ = 0, sideStep = 1;
+  /** How long it tried to get each item. After three seconds it gives up. */
+  const tried = new Map<object, number>();
   return (w, dt) => {
     const b = w.bee, out: Input = { x: 0, z: 0, lookX: 0, lookY: 0, up: false, sting: false, honey: false, grab: false };
     press += dt;
@@ -45,11 +47,16 @@ export function createRobot(skill = 1, atOnce = false): (w: World, dt: number) =
         if (k) { goal = k; if (dist(k) < 2.6) out.grab = tap; }
       }
     } else if (door?.need === 'flowers') goal = w.flowers.filter((f) => f.full && f.z < here.z0 && f.z > here.z1).sort((p, q) => dist(p) - dist(q))[0] ?? null;
+    if (!goal && !slice.pit && !w.gear.bubble) {
+      // It takes what lies near the way. It does not look for the key and the chest.
+      const i = w.items.find((k) => k.got < 0 && k.kind !== 'key' && !(k.kind === 'heart' && b.hearts >= 3) && k.z < b.z - 0.5 && k.z > b.z - 10 && k.y - w.ground(k.x, k.z) < 3 && !w.slice(k.z).pit && !w.blocked(k.z) && (tried.get(k) ?? 0) < 3);
+      if (i) { tried.set(i, (tried.get(i) ?? 0) + dt); goal = i; }
+    }
     if (!goal) {
-      const pad = w.pads.filter((p) => p.z < b.z - 1.2).sort((p, q) => q.z - p.z)[0], ahead = w.slice(b.z - 7);
-      if (!w.fly && pad && (ahead.pit || slice.pit) && w.slice(b.z - 1).pit === true || (!w.fly && pad && ahead.pit)) goal = { x: pad!.x, y: pad!.y, z: pad!.z };
+      const pad = w.pads.filter((p) => !p.ledge && p.z < b.z - 1.2).sort((p, q) => q.z - p.z)[0], ahead = w.slice(b.z - 7);
+      if (!w.fly && !w.gear.bubble && pad && (ahead.pit || slice.pit) && w.slice(b.z - 1).pit === true || (!w.fly && !w.gear.bubble && pad && ahead.pit)) goal = { x: pad!.x, y: pad!.y, z: pad!.z };
       const z = b.z - 8, s = w.slice(z);
-      if (!goal || (slice.pit && !ahead.pit && w.pads.every((p) => p.z > b.z - 1.2))) goal = { x: s.cx, y: s.floor + (w.fly ? 1.8 : 1.1), z };
+      if (!goal || (slice.pit && !ahead.pit && w.pads.every((p) => p.ledge || p.z > b.z - 1.2))) goal = { x: s.cx, y: s.floor + (w.fly ? 1.8 : 1.1), z };
     }
     const off = look(goal);
     out.z = off < 0.5 ? 1 : 0.1;
@@ -60,7 +67,7 @@ export function createRobot(skill = 1, atOnce = false): (w: World, dt: number) =
       else if (edge) out.z = -0.2;
     }
     // In the air: hold the button to glide, and stop above the platform.
-    if (!w.fly && !b.grounded) { out.up = b.vy < 0 && dist(goal) > 1.5; if (slice.pit && dist(goal) < 1) out.z = -0.4; }
+    if (!w.fly && !b.grounded && !w.gear.bubble) { out.up = b.vy < 0 && dist(goal) > 1.5; if (slice.pit && dist(goal) < 1) out.z = -0.4; }
     stuckFor = Math.abs(b.z - lastZ) < 0.02 ? stuckFor + dt : Math.max(0, stuckFor - dt * 2); lastZ = b.z;
     if (stuckFor > 1.5) { if (stuckFor < 1.55) sideStep = -sideStep; out.x = sideStep; if (stuckFor > 3) stuckFor = 0; }
     return out;

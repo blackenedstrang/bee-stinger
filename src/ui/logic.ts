@@ -1,5 +1,6 @@
 /** Pure rules of the HTML layer. No DOM here, so Vitest can test them in Node. */
 import { LEVEL_COUNT, isLevelOpen, type SaveData } from '../core/save';
+import type { ShapeKind } from '../sim/types';
 
 /** Stick position from the thumb offset. Full at `radius`, zero inside the dead zone. y points down, like on screen. */
 export function stickValue(dx: number, dy: number, radius: number, dead: number): { x: number; y: number } {
@@ -59,6 +60,33 @@ export interface Circle { key: string; x: number; y: number; r: number }
 export function buttonCircles(width: number, height: number, safe: Insets): Circle[] {
   return BUTTONS.map((b) => ({ key: b.key, x: width - safe.right - b.right, y: height - safe.bottom - b.bottom, r: b.size / 2 }));
 }
+
+const PICTURE = 108, FAR = 136;
+/** The pictures of the wheel stand to the left of the thumb and above it, where no hand covers them. y points down. */
+export const WHEEL = {
+  size: PICTURE, reach: FAR + PICTURE / 2,
+  /** So much place stays between the middle and the right edge. */
+  right: 96,
+  /** A finger nearer to the middle than this chooses nothing. */
+  dead: 46,
+  places: ([['wall', 188], ['step', 134], ['bear', 80]] as const).map(([kind, deg]): { kind: ShapeKind; x: number; y: number } => ({ kind, x: Math.round(Math.cos((deg * Math.PI) / 180) * FAR), y: -Math.round(Math.sin((deg * Math.PI) / 180) * FAR) })),
+};
+/** The shape in the direction of the thumb, seen from the middle of the wheel, or null in the middle and on the empty side. */
+export function wheelAt(dx: number, dy: number): ShapeKind | null {
+  const len = Math.hypot(dx, dy);
+  if (len < WHEEL.dead) return null;
+  let best: ShapeKind | null = null, near = Math.cos((42 * Math.PI) / 180);
+  for (const p of WHEEL.places) { const same = (dx * p.x + dy * p.y) / (len * Math.hypot(p.x, p.y)); if (same > near) { near = same; best = p.kind; } }
+  return best;
+}
+/** The place of a caught mouse on the wheel. It never goes far out, so a short move back is enough to choose another picture. */
+export function wheelPush(x: number, y: number): { x: number; y: number } { const k = Math.min(1, FAR / (Math.hypot(x, y) || 1)); return { x: x * k, y: y * k }; }
+/** Hold the Honey button this long to open the wheel. A shorter touch throws honey. */
+export const HOLD_MS = 350;
+/** A press that ends before this and chose nothing still throws honey. */
+export const HOLD_LATE = 500;
+/** A thumb that moves farther than this before the wheel opens wants to look around, and not to build. */
+export const HOLD_SLOP = 50;
 
 export type NodeState = 'done' | 'next' | 'open' | 'locked';
 

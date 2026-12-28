@@ -12,8 +12,10 @@ The game has ten levels in ten worlds and an endless mode. It runs in the browse
 | Drag on the right side | Move the mouse, or arrow left and right | Look around. In the open air, the bee flies the way it looks |
 | Large button with the stinger | J or the left mouse button | Sting a near enemy, shoot a stinger at a far one |
 | Button with wings | Space | Fly up. In caves: jump, and hold to fall slowly |
-| Button with honey | K or the right mouse button | Throw sticky honey that holds a bear for 5 seconds |
-| Button with the box, only near a box | E | Pick up a box, and throw it |
+| Tap the button with honey | K or a short click of the right mouse button | Throw sticky honey that holds a bear for 5 seconds |
+| Hold the button with honey, slide to a picture, and let go | Hold K or the right mouse button, choose with 1, 2, 3 (or move the mouse), and let go | Make a wall, a step, or a honey bear out of honey |
+| Button with the paw, only near a box | E | Pick up a box, and throw it |
+| Button with the paw, in the beehive | E | Try on hats at the mirror, or build a honey statue at the table |
 | Round button with the camera | V | Next view: the eyes of the bee, from behind, from the side |
 | | Mouse wheel | Move the camera nearer or farther. All the way in are the eyes of the bee |
 | Button with two lines | Esc | Pause |

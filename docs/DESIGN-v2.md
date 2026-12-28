@@ -72,3 +72,30 @@ Limits for the iPad Air 3: 60 pictures a second, at most 150 draw calls and 200,
 **Delete.** "Delete progress" keeps the name, the code, and the place in the list. "Delete my online data" removes everything from the server, and the progress on the iPad stays. Other iPads with the same code then stop saving online, so that they do not send the data again.
 
 **Best bees.** There is one list for Normal and one for Hard, each with the best 20 and the own place. A player has one row for each list. The server accepts only scores that the number of rounds permits. It cannot see if somebody really played, so a person with technical skills can still send a false score below that limit. The owner can delete such a score, see [DEPLOY.md](DEPLOY.md).
+
+## Version 2.3: items, honey shapes, hats, and a statue
+
+**Items.** They float over the way and turn slowly. The bee takes one when it touches it. A friend bee explains each item one time, in the first level that has it. `src/sim/items.ts` holds the places by hand, and a level never needs an item.
+
+| Item | What it does |
+|---|---|
+| Honey shield | Stops the next hit |
+| Golden honey pot | Fills the honey |
+| Heart flower | Gives one heart back. It waits while the bee has all hearts |
+| Super stinger | For 10 seconds, a sting goes on to several bears and costs no honey |
+| Magnet pollen | For 10 seconds, the honey of near flowers flies to the bee |
+| Bee whistle | Two friends come and sting the nearest bears. Each friend stings a boss only one time |
+| Bubble | Carries the bee up slowly, also in a cave. A look down sinks. A hit pops it |
+| Key and chest | One of each is hidden in each level. The chest holds the hat of the level |
+
+An endless round has three items and no chest. Items give no points, so the score check of the server stays the same.
+
+**Honey shapes.** A long press on the Honey button (0.35 seconds) opens a wheel around the thumb, and the game slows down to a quarter. The player slides to a picture, sees a light of the shape in front of the bee, and lets go. The light is red if the shape does not fit there. A press shorter than half a second that chose nothing still throws honey, and a later one that ends in the middle makes nothing. On a PC the held right mouse button opens the same wheel. The mouse moves over the pictures, or the keys 1, 2, and 3 choose, and the view stands still. The wall stops bears and rocks. It stands 4.4 meters away, or nearer if an enemy is already near, so it is always between the two. While the bee is near, the wall is clear like yellow glass, so the player sees who waits behind it. From the side it stays solid. The bee itself can always go through its own honey, so no shape can lock it in. The step is a stair in a cave and a bridge over a pit. Bears run to the honey bear and lick it. Three shapes can stand at the same time. Before a shape melts, it gets lower, blinks, and drips for 4 seconds. No shape fits in a door, behind a closed door, or on a lever, a mushroom, or a plate. The rules are in `src/sim/sculpt.ts`.
+
+**Hats.** There are ten hats. The player wears them at the mirror in the beehive, or with the hat button on the Levels page. The hat is on the own bee in the views from outside, on the bee in the mirror, and on the drawn bee of the pause page and the page after a level. After the last level the bee has a crown. A hat takes its place, and the choice "My crown" brings it back. Friend bees wear hats that the player has already found. The hats are part of the progress online. Two devices put their hats together, and the chosen hat comes from the side that changed last. Version 2.1 does not know hats: the device keeps them in a place of their own, and the server keeps the hats that it has when an old version sends its progress. "Delete progress" also deletes the hats.
+
+**From outside.** In the views from behind and from the side, the shield is a ball of golden cells around the bee, the bubble is a soap bubble, the super stinger burns, and the magnet flies around the bee. In the eyes view, light at the edge of the screen shows the first three. The wheel, the mirror, and the table work in all three views. In the view from the side, a shape goes to where the bee looks. The rooms of the mirror and the statue have their own cameras, so they never get the small holes of `src/view/see.ts`.
+
+**Statue.** At the small table in the beehive, the player builds with honey blocks in 7 x 7 x 7 places and six colors. A tap puts a block, or takes one away with the eraser. A finger that slides turns the statue. The statue stays only on the device, as a text of 343 letters.
+
+**Buttons.** Each button is a thing of the game and moves: the stinger jabs, the wings beat, the pot shows how much honey is left, and the paw closes. A press makes the button flat at once and throws small drops. The buttons only change `transform` and `opacity`, and they stand still if the iPad asks for less motion.

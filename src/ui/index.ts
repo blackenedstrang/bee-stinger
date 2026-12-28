@@ -4,13 +4,14 @@ import { audio } from '../audio';
 import type { DifficultyMode, SaveStore } from '../core/save';
 import { nextView, type ViewName } from '../core/views';
 import type { Online } from '../online/sync';
-import type { Input } from '../sim/types';
+import type { Gear, Helper, Input, Theme } from '../sim/types';
 import { createPad, type GrabState } from './controls';
 import { h, pic } from './dom';
 import { createHud } from './hud';
 import { createMouse } from './mouse';
 import { boardPage, codePage, hello, namePage, type CodePage } from './online';
 import { donePage, levelsPage, modePage, pausePage, rotatePage, settingsPage, titlePage, versionsPage } from './pages';
+import { createPowers } from './powers';
 import { runStory, type StoryRun } from './story';
 import { isTablet } from './tablet';
 
@@ -40,6 +41,8 @@ export interface UiActions {
   resume(): void;
   restartLevel(): void;
   goHome(): void;
+  /** The player wants to try on hats. main.ts answers with showCorner. */
+  hats(): void;
   /** The player wants another view. */
   view(v: ViewName): void;
   /** The wheel of a mouse moved the camera. Returns the view that this leads to. */
@@ -60,6 +63,14 @@ export interface Ui {
   setFast(v: number): void;
   hurt(): void;
   setGrab(state: GrabState): void;
+  /** What the bee has right now, and the friends that help it. */
+  setGear(g: Gear, helpers: readonly Helper[]): void;
+  /** The shape that the player wants does not fit here. */
+  setBlocked(blocked: boolean): void;
+  /** The buttons take a little of the color of this world. */
+  setWorld(theme: Theme): void;
+  /** Opens the page of a corner of the hive. `back` goes to where the player was before. */
+  showCorner(make: (back: () => void) => HTMLElement): void;
   caption(text: string, ms: number, always?: boolean): void;
   banner(text: string): void;                                 // big short text, for example the name of the level
   story(pages: StoryPage[]): Promise<void>;                   // a tap goes on; at most 20 seconds in total
@@ -69,7 +80,7 @@ export interface Ui {
   refresh(pots: number): void;
 }
 
-type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'board' | 'name' | 'code' | 'hive' | 'game' | 'pause' | 'done';
+type Screen = 'title' | 'versions' | 'mode' | 'levels' | 'settings' | 'board' | 'name' | 'code' | 'hive' | 'game' | 'pause' | 'done' | 'corner';
 
 const playing = (s: Screen) => s === 'game' || s === 'hive';
 
@@ -103,6 +114,9 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   const applyLook = () => pad.setLook(store.data.settings.look, store.data.settings.swapY);
   applyLook();
   const hud = createHud({ pause: () => pauseGame(), levels: () => showLevels(), view: () => setView(nextView(store.data.settings.view)) });
+  const powers = createPowers();
+  hud.fx.prepend(powers.fx);
+  hud.el.querySelector('.corner-left')!.append(powers.el);
   const play = h('div', 'play-layer', hud.fx, pad.el, hud.el);
   play.hidden = true;
   const pages = h('div', 'pages');
@@ -117,11 +131,13 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   /** The button, the key V, the wheel, and the settings all end here, so the save always holds the view. */
   function setView(v: ViewName, tell = true): void {
     if (store.data.settings.view !== v) { store.data.settings.view = v; store.write(); }
-    pad.setFlat(v === 'side');
+    follow(v);
     actions.view(v);
     if (tell) hud.tellView(v);
   }
-  pad.setFlat(store.data.settings.view === 'side');
+  /** From outside the player sees the shield on the bee, so the light at the edge of the screen is only for the eyes. */
+  function follow(v: ViewName): void { pad.setFlat(v === 'side'); play.dataset.view = v; }
+  follow(store.data.settings.view);
   let lostAt = -1e9, typed = false;
   const mouse = createMouse({
     play, pad, playing: () => playing(screen) && !story,
@@ -186,6 +202,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       settings: showSettings,
       best: () => showBoard(store.data.mode),
       hive: () => actions.goHome(),
+      hats: () => actions.hats(),
     }));
   }
 
@@ -238,6 +255,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     pots = state.pots;
     if (screen !== 'hive') {
       hud.clear();
+      powers.clear();
       if (screen !== 'pause') hideTexts();
     }
     hud.hive(pots);
@@ -252,6 +270,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     if (screen !== 'pause' || paused !== 'game') {
       if (screen !== 'game') {
         hud.clear();
+        powers.clear();
         hideTexts();
         pad.setGrab('none');
       }
@@ -264,7 +283,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
   function showPause(): void {
     if (screen === 'pause') return pad.release();
     paused = screen === 'hive' ? 'hive' : 'game';
-    go('pause', pausePage({
+    go('pause', pausePage(store.data.hat, {
       resume: resumeGame,
       restart: paused === 'game' ? () => { showGame(); actions.restartLevel(); } : null,
       quit: paused === 'game' ? () => actions.goHome() : null,
@@ -341,7 +360,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     hud(s) {
       hud.set(s);
       pad.setFly(s.canFly);
-      pad.setHoney(s.honeyOn, s.honeyReady);
+      pad.setHoney(s.honeyOn, s.honeyReady, s.honey);
     },
     setAim: (on) => hud.setAim(on),
     setMark: (at) => hud.setMark(at),
@@ -349,6 +368,13 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
     setFast: (v) => hud.setFast(v),
     hurt: () => hud.hurt(),
     setGrab: (state) => pad.setGrab(state),
+    setGear: (g, helpers) => powers.set(g, helpers),
+    setBlocked: (blocked) => pad.setBlocked(blocked),
+    setWorld: (theme) => pad.setWorld(theme),
+    showCorner(make) {
+      const from = screen;
+      go('corner', make(() => { if (from === 'levels') showLevels(); else showHive({ pots }); }));
+    },
     caption(text, ms, always = false) {
       if (!text || (!always && !store.data.settings.captions)) return;
       clearTimeout(captionTimer);
@@ -376,7 +402,7 @@ export function createUi(root: HTMLElement, store: SaveStore, online: Online, ac
       if (story === run) story = null;
     },
     levelDone(n) {
-      return new Promise((resolve) => { go('done', donePage(n, () => resolve())); });
+      return new Promise((resolve) => { go('done', donePage(n, store.data.hat, () => resolve())); });
     },
     releaseControls: () => pad.release(),
     refresh(count) {

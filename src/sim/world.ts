@@ -1,10 +1,12 @@
 /** The rules of a level. `step` moves the world on by a short time. The view and the tests read the public fields. */
 import { PLAN } from './bossplan';
 import { buildCourse, GATE, type Course } from './course';
+import { Items } from './items';
 import { canFly, type LevelDef } from './levels';
 import { clamp, seeded, turn, wrap, yawTo } from './math';
+import { Sculpt } from './sculpt';
 import { MODES, T, type Mode } from './tuning';
-import type { Bee, Boss, Box, Foe, FoeKind, FoeState, Input, News, Shot, Slice, Vec, WorldView } from './types';
+import type { Bee, Boss, Box, Flower, Foe, FoeKind, FoeState, Input, News, Shot, Slice, Vec, WorldView } from './types';
 
 export const NO_INPUT: Input = { x: 0, z: 0, lookX: 0, lookY: 0, up: false, sting: false, honey: false, grab: false };
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -13,6 +15,8 @@ const HINT: Partial<Record<string, { level: number; line: string }>> = {
   flowers: { level: 1, line: 'up' }, bears: { level: 1, line: 'sting' }, rings: { level: 1, line: 'ring' }, boxes: { level: 1, line: 'grab' },
   bats: { level: 2, line: 'bats' }, pits: { level: 2, line: 'no_fly' }, lever: { level: 2, line: 'lever' }, bounce: { level: 2, line: 'bounce' }, siren: { level: 3, line: 'dark' },
 };
+/** How to work with honey: level and number of the zone where a friend says it. Each time the shape helps right there. */
+const SHAPE_HINT: Record<string, string> = { '1:5': 'sculpt', '2:5': 'shape_wall', '3:4': 'shape_bear', '4:1': 'shape_step' };
 /** Number of jokes in lines.ts: joke1, joke2, and so on. */
 export const JOKES = 14;
 
@@ -41,12 +45,15 @@ export class World implements WorldView {
   private wave = new Map<number, number>();
   private bossGoal: Vec = { x: 0, y: 0, z: 0 };
   private mode;
+  private stuff: Items;
+  private sculpt = new Sculpt(this);
   private lowTold = -99; private heldOnce = false; private tiredTold = false;
 
   constructor(readonly def: LevelDef, mode: Mode = 'normal', honey = 20, hearts: number = T.bee.hearts) {
     this.theme = def.theme; this.n = def.n; this.seed = def.seed; this.fly = canFly(def.theme);
     this.mode = { ...MODES[mode], speed: MODES[mode].speed * def.speed };
     this.c = buildCourse(def, mode);
+    this.stuff = new Items(this, this.c);
     this.rng = seeded(def.seed + 5);
     const s = this.c.slice(-3);
     this.spawn = { x: s.cx, y: this.c.ground(s.cx, -3), z: -3, yaw: 0 };
@@ -57,6 +64,8 @@ export class World implements WorldView {
   get zones() { return this.c.zones; } get flowers() { return this.c.flowers; } get boxes() { return this.c.boxes; } get switches() { return this.c.switches; }
   get doors() { return this.c.doors; } get bouncers() { return this.c.bouncers; } get rings() { return this.c.rings; } get pads() { return this.c.pads; }
   get posts() { return this.c.posts; } get solids() { return this.c.solids; } get friends() { return this.c.friends; } get endZ() { return this.c.endZ; } get arena() { return this.c.arena; }
+  get items() { return this.stuff.items; } get chest() { return this.stuff.chest; } get gear() { return this.stuff.gear; } get helpers() { return this.stuff.helpers; } get drops() { return this.stuff.drops; }
+  get shapes() { return this.sculpt.shapes; } get ghost() { return this.sculpt.ghost; }
   slice(z: number): Slice { return this.c.slice(z); }
   ground(x: number, z: number): number { return this.c.ground(x, z); }
   /** The zone where the bee is. */
@@ -70,18 +79,20 @@ export class World implements WorldView {
     return { icon: 'switch', now: 0, need: 1 };
   }
   private waveSize(): number { return 4 + this.mode.extra * 2; }
-  private sfx(name: string, at?: Vec): void { this.news.push(at ? { type: 'sfx', name, at: { x: at.x, y: at.y, z: at.z } } : { type: 'sfx', name }); }
-  private burst(look: 'spark' | 'dust' | 'blood' | 'honey' | 'goo' | 'leaf' | 'star', at: Vec, up = 0): void { this.news.push({ type: 'burst', look, at: { x: at.x, y: at.y + up, z: at.z } }); }
+  sfx(name: string, at?: Vec): void { this.news.push(at ? { type: 'sfx', name, at: { x: at.x, y: at.y, z: at.z } } : { type: 'sfx', name }); }
+  burst(look: 'spark' | 'dust' | 'blood' | 'honey' | 'goo' | 'leaf' | 'star', at: Vec, up = 0): void { this.news.push({ type: 'burst', look, at: { x: at.x, y: at.y + up, z: at.z } }); }
   private lookTold = false;
   private talk(i: number): string {
     const kind = this.c.zones[i]!.kind, first = this.c.zones.findIndex((q) => q.kind === kind) === i, hint = HINT[kind];
     if (i === 0) return this.def.n === 1 ? 'move' : `world_${this.theme}`;
     if (kind === 'arena') return `boss_${this.def.boss}`;
     if (hint?.level === this.def.n && first) return hint.line;
+    const shape = SHAPE_HINT[`${this.def.n}:${i}`];
+    if (shape) return shape;
     if (kind === 'bears' && this.def.n === 1) return 'honey';
     return `joke${((this.def.n * 5 + i) % JOKES) + 1}`;
   }
-  private say(line: string): void { this.news.push({ type: 'say', line }); }
+  say(line: string): void { this.news.push({ type: 'say', line }); }
   addFoe(kind: FoeKind, at: Vec, zone: number, state: FoeState = 'walk', helper = false): Foe {
     const f: Foe = { id: this.id++, kind, state, x: at.x, y: at.y, z: at.z, yaw: Math.PI, t: this.rng() * 1.5, siren: false, vy: 0, zone, helper };
     this.foes.push(f);
@@ -90,6 +101,8 @@ export class World implements WorldView {
 
   step(dt: number, input: Input): void {
     if (this.phase === 'done') return;
+    // The game does not stop while the player chooses a shape. It only gets slow.
+    if (input.wheel) dt *= T.sculpt.slow;
     this.time += dt;
     const press = { sting: input.sting && !this.was.sting, honey: input.honey && !this.was.honey, grab: input.grab && !this.was.grab, up: input.up && !this.was.up };
     this.was = { sting: input.sting, honey: input.honey, grab: input.grab, up: input.up };
@@ -97,7 +110,10 @@ export class World implements WorldView {
     if (press.grab) this.grab();
     if (input.sting && this.time - this.stingAt > T.sting.pause) this.sting(press.sting);
     if (press.honey) this.throwHoney();
+    if (input.place && this.time - this.placedAt > 0.1) { this.placedAt = this.time; this.sculpt.put(input.place); }
     this.touchThings(dt);
+    this.stuff.step(dt);
+    this.sculpt.step(dt, input.wheel);
     this.moveBoxes(dt);
     this.runDoors(dt);
     for (const f of [...this.foes]) this.moveFoe(f, dt);
@@ -106,12 +122,15 @@ export class World implements WorldView {
     this.moveShots(dt);
   }
 
+  /** One long picture is cut into short steps with the same input. They must not place a shape two times. */
+  private placedAt = -9;
+
   // ---------- the bee ----------
   /** The place that carries a thing at (x, z), if its feet are at y or above. */
-  private support(x: number, y: number, z: number): number {
+  support(x: number, y: number, z: number): number {
     let g = this.c.ground(x, z);
     for (const p of this.c.pads) if (Math.abs(x - p.x) < p.w / 2 + 0.3 && Math.abs(z - p.z) < p.d / 2 + 0.3 && y > p.y - 0.7) g = Math.max(g, p.y);
-    return g;
+    return this.sculpt.support(x, y, z, g);
   }
   private moveBee(dt: number, i: Input, pressUp: boolean): void {
     const b = this.bee, B = T.bee;
@@ -126,7 +145,11 @@ export class World implements WorldView {
     for (const p of this.c.pads) if (p.period) { const was = p.x; p.x = p.x0 + Math.sin((this.time / p.period) * Math.PI * 2 + p.phase) * p.dx; if (b.grounded && Math.abs(b.y - p.y) < 0.1 && Math.abs(b.x - was) < p.w / 2 && Math.abs(b.z - p.z) < p.d / 2) b.x += p.x - was; }
     if (pressUp) this.jumpAt = this.time;
     if (b.grounded) this.groundAt = this.time;
-    if (this.fly) {
+    if (this.stuff.gear.bubble > 0) {
+      // A bubble carries the bee up slowly. To come down again, the player looks down.
+      const want = b.pitch < -0.4 ? -T.item.rise : i.up ? T.item.rise * 1.8 : T.item.rise;
+      b.vy += (want - b.vy) * Math.min(1, dt * 4);
+    } else if (this.fly) {
       const want = Math.sin(lift) * sz + (i.up ? B.up : 0);
       b.vy += (want - b.vy) * Math.min(1, dt * (b.vy > B.up + 1 ? 1.6 : B.grip));
     } else {
@@ -159,6 +182,7 @@ export class World implements WorldView {
   hurt(damage: number, from: Vec | null, steals = false): boolean {
     const b = this.bee;
     if (b.safe > 0 || b.hearts <= 0 || this.phase === 'over' || this.phase === 'done') return false;
+    if (this.stuff.guard()) { if (from) { const d = Math.max(0.5, flat(b, from)); b.vx = ((b.x - from.x) / d) * 6; b.vz = ((b.z - from.z) / d) * 6; } return false; }
     b.hearts = Math.max(0, b.hearts - damage); b.safe = T.bee.safe;
     if (steals) b.honey = Math.max(0, b.honey - T.honey.stomp);
     if (from) { const d = Math.max(0.5, flat(b, from)); b.vx = ((b.x - from.x) / d) * 11; b.vz = ((b.z - from.z) / d) * 11; }
@@ -174,6 +198,7 @@ export class World implements WorldView {
     Object.assign(b, { x: this.spawn.x, y: this.spawn.y, z: this.spawn.z, yaw: this.spawn.yaw, pitch: 0, vx: 0, vy: 0, vz: 0, hearts: T.bee.hearts, safe: 2.5, blind: 0, fast: 0 });
     this.safeSpot = { ...this.spawn };
     this.shots = [];
+    this.stuff.lost(this.spawn.z); this.sculpt.clear();
     this.news.push({ type: 'back' }); this.sfx('lose'); this.say('lose1');
     if (this.phase === 'fight') {
       // The boss keeps the lives that it lost, so a second try is easier.
@@ -206,29 +231,31 @@ export class World implements WorldView {
     return best;
   }
   /** True if a closed door is between the bee and this z. */
-  private blocked(z: number): boolean { return this.c.doors.some((d) => d.open < 0.4 && (d.z - z) * (d.z - this.bee.z) < 0); }
+  blocked(z: number): boolean { return this.c.doors.some((d) => d.open < 0.4 && (d.z - z) * (d.z - this.bee.z) < 0); }
   private sting(pressed: boolean): void {
     const b = this.bee;
     if (b.held) { if (pressed) { this.stingAt = this.time; this.throwBox(); } return; }
     this.stingAt = this.time; b.stung = 0;
-    const t = this.aim();
+    const t = this.aim(), power = this.stuff.gear.power > 0;
     if (t && t.foe && t.dist - t.r < T.sting.near) {
       const d = Math.max(1, flat(b, t.at)), k = clamp((t.dist - t.r) * 5, 0, 16);
       b.vx = ((t.at.x - b.x) / d) * k; b.vz = ((t.at.z - b.z) / d) * k;
       this.sfx('sting'); this.hitFoe(t.foe);
+      // The super stinger also reaches everybody who stands near, and it goes on as a shot behind them.
+      if (power) { for (const o of this.targets()) if (o.foe && o.foe !== t.foe && Math.hypot(o.at.x - b.x, o.at.y - b.y - T.eye, o.at.z - b.z) - o.r < T.sting.near + 1 && Math.abs(wrap(yawTo(o.at.x - b.x, o.at.z - b.z) - b.yaw)) < 1.3) this.hitFoe(o.foe); this.shoot('sting', T.sting.speed, null, 0, t.foe.id); }
       return;
     }
-    if (b.honey < T.sting.cost) { this.sfx('empty'); if (this.time - this.lowTold > 8) { this.lowTold = this.time; this.say('low_honey'); } return; }
-    b.honey -= T.sting.cost;
+    if (!power && b.honey < T.sting.cost) { this.sfx('empty'); if (this.time - this.lowTold > 8) { this.lowTold = this.time; this.say('low_honey'); } return; }
+    if (!power) b.honey -= T.sting.cost;
     this.shoot('sting', T.sting.speed, t ? t.at : null, 0);
     this.sfx('shoot');
   }
-  private shoot(kind: 'sting' | 'honey', speed: number, at: Vec | null, up: number): void {
+  private shoot(kind: 'sting' | 'honey', speed: number, at: Vec | null, up: number, past = -1): void {
     const b = this.bee, cp = Math.cos(b.pitch);
     const from = { x: b.x - Math.sin(b.yaw) * 0.6, y: b.y + T.eye - 0.25, z: b.z - Math.cos(b.yaw) * 0.6 };
     let d = { x: -Math.sin(b.yaw) * cp, y: Math.sin(b.pitch), z: -Math.cos(b.yaw) * cp };
     if (at) { const l = Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) || 1; d = { x: (at.x - from.x) / l, y: (at.y - from.y) / l, z: (at.z - from.z) / l }; if (kind === 'honey') up = (l / speed) * 6; }
-    this.shots.push({ id: this.id++, kind, ...from, vx: d.x * speed, vy: d.y * speed + up, vz: d.z * speed, r: 0.35, t: 0 });
+    this.shots.push({ id: this.id++, kind, ...from, vx: d.x * speed, vy: d.y * speed + up, vz: d.z * speed, r: 0.35, t: 0, ...(kind === 'sting' && this.stuff.gear.power > 0 ? { r: 0.8, past: [past] } : {}) });
   }
   private throwHoney(): void {
     if (this.time - this.honeyAt < 0.5) return;
@@ -293,10 +320,7 @@ export class World implements WorldView {
     for (const f of this.c.flowers) {
       if (!f.full) { if (f.arena && this.phase === 'fight') { const id = this.c.flowers.indexOf(f), t = (this.wave.get(-1 - id) ?? 0) + dt; this.wave.set(-1 - id, t); if (t > T.flower.back) { f.full = true; this.wave.set(-1 - id, 0); } } continue; }
       if (Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z) > T.flower.reach) continue;
-      f.full = false; b.honey = Math.min(100, b.honey + T.flower.honey); this.flowersTaken++; this.score += 1;
-      const zone = this.c.zones.findIndex((q) => f.z > q.z1);
-      this.zoneFlowers.set(zone, (this.zoneFlowers.get(zone) ?? 0) + 1);
-      this.sfx('collect'); this.burst('honey', f);
+      this.takeFlower(f);
     }
     for (const p of this.c.posts) if (!p.on && b.z < p.z + 1) { p.on = true; this.spawn = { x: p.x + 1.5, y: p.y, z: p.z + 1, yaw: 0 }; b.hearts = T.bee.hearts; this.sfx('checkpoint'); this.burst('spark', p, 1.5); }
     for (const r of this.c.rings) { r.used += dt; if (r.used > 1.5 && Math.hypot(r.x - eye.x, r.y - eye.y, r.z - eye.z) < 2.3) { r.used = 0; b.fast = T.bee.fastTime; b.honey = Math.min(100, b.honey + 2); this.score += 1; this.sfx('dash'); this.burst('spark', r); } }
@@ -312,6 +336,12 @@ export class World implements WorldView {
         door.want = on || door.open >= 1 && b.z < door.z;
       }
     }
+  }
+  takeFlower(f: Flower): void {
+    const b = this.bee, zone = this.c.zones.findIndex((q) => f.z > q.z1);
+    f.full = false; b.honey = Math.min(100, b.honey + T.flower.honey); this.flowersTaken++; this.score += 1;
+    this.zoneFlowers.set(zone, (this.zoneFlowers.get(zone) ?? 0) + 1);
+    this.sfx('collect'); this.burst('honey', f);
   }
   private runDoors(dt: number): void {
     for (const d of this.c.doors) {
@@ -343,14 +373,15 @@ export class World implements WorldView {
       const want = yawTo(goal.x - f.x, goal.z - f.z);
       f.yaw = turn(f.yaw, want, dt * 5); f.x -= Math.sin(want) * speed * dt; f.z -= Math.cos(want) * speed * dt;
     };
-    const ground = this.c.ground(f.x, f.z);
+    const ground = this.c.ground(f.x, f.z), bait = f.kind === 'bat' ? null : this.sculpt.lure(f);
     if (f.kind === 'bear') {
       switch (f.state) {
         case 'sleep':
           if (near && dist < 13) this.wake(f);
           break;
         case 'walk':
-          if (near && dist < T.bear.sight) { walk(b, T.bear.speed * V); if (dist < T.bear.hopRange && f.t > 0.4) { this.set(f, 'crouch'); this.sfx('crouch', f); } }
+          // Honey smells better than a bee.
+          if (bait) { if (flat(bait, f) > 1.9) walk(bait, T.bear.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); } } else if (near && dist < T.bear.sight) { walk(b, T.bear.speed * V); if (dist < T.bear.hopRange && f.t > 0.4) { this.set(f, 'crouch'); this.sfx('crouch', f); } }
           break;
         case 'crouch': f.yaw = turn(f.yaw, yawTo(b.x - f.x, b.z - f.z), dt * 3); if (f.t > T.bear.crouch * W) { this.set(f, 'hop'); f.vy = this.theme === 'moon' ? 9 : 5.5; } break;
         case 'hop': {
@@ -368,9 +399,11 @@ export class World implements WorldView {
       const baby = f.kind === 'baby', S = baby ? T.baby : T.bat;
       const height = this.c.slice(f.z).floor + (baby ? 1.2 : 3.4) + Math.sin(this.time * 2.3 + f.id) * 0.35;
       if (f.state === 'stuck') { f.y = Math.max(ground, f.y - 9 * dt); if (f.t > T.honey.hold) this.set(f, 'walk'); } else if (f.state !== 'down') {
-        const goalY = baby && dist < 8 ? clamp(b.y + 0.4, ground + 0.3, ground + 9) : Math.max(height, baby ? 0 : Math.min(b.y + 1, height + 4));
+        const goalY = bait ? bait.y + 1.1 : baby && dist < 8 ? clamp(b.y + 0.4, ground + 0.3, ground + 9) : Math.max(height, baby ? 0 : Math.min(b.y + 1, height + 4));
         f.y += clamp(goalY - f.y, -3.5 * dt, 3.5 * dt);
-        if (near && dist < S.sight) {
+        if (bait && f.state === 'walk') {
+          if (flat(bait, f) > 1.4) walk(bait, S.speed * V); else { f.yaw = turn(f.yaw, yawTo(bait.x - f.x, bait.z - f.z), dt * 5); this.sculpt.lick(bait, dt); }
+        } else if (near && dist < S.sight) {
           f.yaw = turn(f.yaw, yawTo(b.x - f.x, b.z - f.z), dt * 4);
           if (baby) {
             if (f.state === 'rest') { f.x += Math.sin(f.yaw) * 3 * dt; f.z += Math.cos(f.yaw) * 3 * dt; if (f.t > 1.3) this.set(f, 'walk'); } else {
@@ -386,6 +419,7 @@ export class World implements WorldView {
       } else f.y = Math.max(ground, f.y - 8 * dt);
     }
     for (const o of this.foes) if (o !== f && o.state !== 'down' && f.state !== 'down') { const d = flat(o, f); if (d < 2.2 && d > 0.01) { f.x += ((f.x - o.x) / d) * dt * 2.5; f.z += ((f.z - o.z) / d) * dt * 2.5; } }
+    if (f.state !== 'down') this.sculpt.block(f, f.kind === 'baby' ? 0.5 : 0.9, 1.4);
     f.z = clamp(f.z, q.z1 + 2, q.z0 - 2);
     const s = this.c.slice(f.z);
     f.x = clamp(f.x, s.cx - s.half + 1.2, s.cx + s.half - 1.2);
@@ -399,8 +433,8 @@ export class World implements WorldView {
     const f = this.addFoe('bear', { x, y: this.c.ground(x, z), z }, zone);
     this.burst('dust', f, 0.5);
   }
-  private enemyShot(kind: 'goo' | 'rock', from: Vec, speed: number, spread: number): void {
-    const b = this.bee, dx = b.x - from.x, dy = b.y + 0.8 - from.y, dz = b.z - from.z, l = Math.hypot(dx, dz) || 1, a = yawTo(dx, dz) + spread, time = l / speed;
+  private enemyShot(kind: 'goo' | 'rock', from: Vec, speed: number, spread: number, b: Vec = this.bee): void {
+    const dx = b.x - from.x, dy = b.y + 0.8 - from.y, dz = b.z - from.z, l = Math.hypot(dx, dz) || 1, a = yawTo(dx, dz) + spread, time = l / speed;
     this.shots.push({ id: this.id++, kind, x: from.x, y: from.y, z: from.z, vx: -Math.sin(a) * speed, vz: -Math.cos(a) * speed, vy: dy / time + 4 * time, r: kind === 'rock' ? 0.6 : 0.45, t: 0 });
     this.sfx('blob', from);
   }
@@ -420,8 +454,10 @@ export class World implements WorldView {
       return;
     }
     const B = T.boss, plan = PLAN[o.kind], W = this.mode.warn, V = this.mode.speed, dist = flat(o, b), size = plan.size;
+    // A honey bear draws the boss too, until he breaks it.
+    const bait = this.sculpt.lure(o, 24), goal: Vec = bait ?? b, far = bait ? flat(o, bait) + 5 : dist;
     o.t += dt; o.safe = Math.max(0, o.safe - dt);
-    const g = A.mid.y, face = (rate: number) => { o.yaw = turn(o.yaw, yawTo(b.x - o.x, b.z - o.z), rate * dt); };
+    const g = A.mid.y, face = (rate: number) => { o.yaw = turn(o.yaw, yawTo(goal.x - o.x, goal.z - o.z), rate * dt); };
     const go = (v: number) => { o.x -= Math.sin(o.yaw) * v * dt; o.z -= Math.cos(o.yaw) * v * dt; };
     const to = (state: Boss['state']) => { o.state = state; o.t = 0; };
     const touch = (r: number) => { if (dist < r && b.y < o.y + size * 1.7 && b.y + 1.2 > o.y) this.hurt(B.damage, o); };
@@ -430,7 +466,7 @@ export class World implements WorldView {
       case 'intro': face(3); if (o.t > B.intro) to('wait'); break;
       case 'wait':
         face(2.5);
-        if (dist > (o.flies ? 11 : 7)) go(B.walk * V); else if (o.flies && dist < 8) go(-B.walk);
+        if (far > (o.flies ? 11 : 7)) go(B.walk * V); else if (o.flies && far < 8) go(-B.walk);
         touch(size * 0.9);
         if (o.t > B.wait / V) { o.attack = plan.attacks[this.nextAttack++ % plan.attacks.length]!; to('warn'); this.sfx('warn', o); }
         break;
@@ -438,10 +474,10 @@ export class World implements WorldView {
         if (o.t < B.warn * W * 0.8) face(3.5);
         if (o.t > B.warn * W) {
           to('act');
-          if (o.attack === 'slam') { o.vy = plan.jump; this.bossGoal = { x: b.x, y: g, z: b.z }; this.sfx('jump', o); }
+          if (o.attack === 'slam') { o.vy = plan.jump; this.bossGoal = { x: goal.x, y: g, z: goal.z }; this.sfx('jump', o); }
           if (o.attack === 'charge' || o.attack === 'roll') this.sfx('dash', o);
-          if (o.attack === 'dive') { this.bossGoal = { x: b.x, y: Math.max(g + 0.4, b.y - 0.6), z: b.z }; this.sfx('screech', o); }
-          if (o.attack === 'throw') { const kind = o.kind === 'goo' ? 'goo' : 'rock'; for (const s of o.lives <= o.max / 2 ? [-0.3, 0, 0.3] : [-0.16, 0.16]) this.enemyShot(kind, { x: o.x, y: o.y + size * 1.4, z: o.z }, B.rock * V, s); }
+          if (o.attack === 'dive') { this.bossGoal = { x: goal.x, y: Math.max(g + 0.4, goal.y - 0.6), z: goal.z }; this.sfx('screech', o); }
+          if (o.attack === 'throw') { const kind = o.kind === 'goo' ? 'goo' : 'rock'; for (const s of o.lives <= o.max / 2 ? [-0.3, 0, 0.3] : [-0.16, 0.16]) this.enemyShot(kind, { x: o.x, y: o.y + size * 1.4, z: o.z }, B.rock * V, s, goal); }
           if (o.attack === 'call') { const n = Math.min(o.kind === 'king' ? 2 : 1 + this.mode.extra, 3 - this.foes.filter((f) => f.helper && f.state !== 'down').length); for (let k = 0; k < n; k++) this.addFoe('baby', { x: o.x + (k * 2 - 1) * 4, y: g + 3, z: o.z }, this.c.zones.length - 2, 'walk', true); this.sfx('summon', o); }
         }
         break;
@@ -458,11 +494,14 @@ export class World implements WorldView {
           touch(size);
           if (d < 0.6 || o.t > 1.8) to('tired');
         } else if (o.t > 0.6) to('tired');
+        // A wall or a honey bear stops a boss that runs, and then he sees stars.
+        if (o.attack !== 'slam' && this.sculpt.smash(o, size * 0.7)) { this.news.push({ type: 'shake', power: 0.6 }); this.sfx('stomp', o); this.burst('star', o, 3); to('tired'); }
         break;
       }
-      case 'tired': if (!this.tiredTold) { this.tiredTold = true; this.say('boss_tired'); } o.y = Math.max(g, o.y - 7 * dt); if (o.t > B.tired * (o.attack === 'throw' || o.attack === 'call' ? 0.5 : 1)) to('wait'); break;
+      case 'tired': if (o.t < dt * 1.5) this.sculpt.smash(o, size); if (!this.tiredTold) { this.tiredTold = true; this.say('boss_tired'); } o.y = Math.max(g, o.y - 7 * dt); if (o.t > B.tired * (o.attack === 'throw' || o.attack === 'call' ? 0.5 : 1)) to('wait'); break;
       case 'stuck': o.y = Math.max(g, o.y - 9 * dt); if (o.t > T.honey.holdBoss) to('wait'); break;
     }
+    if (o.state === 'wait') this.sculpt.block(o, size * 0.8, 3);
     o.z = clamp(o.z, A.z1 + 8, A.z0 - 8);
     const s = this.c.slice(o.z);
     o.x = clamp(o.x, s.cx - s.half + size, s.cx + s.half - size);
@@ -490,7 +529,7 @@ export class World implements WorldView {
       s.t += dt;
       if (s.kind === 'ring') {
         s.r += T.boss.ringSpeed * this.mode.speed * dt;
-        if (Math.abs(flat(s, b) - s.r) < 0.7 && b.y < s.y + 0.8) this.hurt(T.boss.damage, s);
+        if (Math.abs(flat(s, b) - s.r) < 0.7 && b.y < s.y + 0.8 && !this.sculpt.shelters(s, b)) this.hurt(T.boss.damage, s);
         return s.r < T.boss.ringEnd;
       }
       if (s.kind !== 'sting') s.vy -= (s.kind === 'honey' ? 12 : 8) * dt;
@@ -499,15 +538,28 @@ export class World implements WorldView {
       const out = s.y < ground || s.y > c.ceil || Math.abs(s.x - c.cx) > c.half + 2 || s.t > 3 || this.c.doors.some((d) => d.open < 0.4 && Math.abs(s.z - d.z) < 0.6) || this.c.solids.some((q) => flat(q, s) < q.r && s.y < q.y + q.h);
       if (s.kind === 'goo' || s.kind === 'rock') {
         if (Math.hypot(s.x - b.x, s.y - b.y - 0.8, s.z - b.z) < s.r + 0.55) {
-          if (s.kind === 'goo' && b.safe <= 0) { b.blind = T.bat.blind; this.sfx('splat'); }
+          if (s.kind === 'goo' && b.safe <= 0 && !this.stuff.gear.shield) { b.blind = T.bat.blind; this.sfx('splat'); }
           this.hurt(T.bat.damage, null);
           this.burst(s.kind === 'goo' ? 'goo' : 'dust', s);
           return false;
         }
+        if (this.sculpt.stops(s, s.r)) { this.burst('honey', s); this.sfx('splat', s); return false; }
         if (out) this.burst(s.kind === 'goo' ? 'goo' : 'dust', s);
         return !out;
       }
-      const hit = this.targets().find((t) => Math.hypot(t.at.x - s.x, t.at.y - s.y, t.at.z - s.z) < t.r + 0.45);
+      const hit = this.targets().find((t) => !s.past?.includes(t.foe?.id ?? 0) && Math.hypot(t.at.x - s.x, t.at.y - s.y, t.at.z - s.z) < t.r + (s.past ? 0.8 : 0.45));
+      // The super stinger flies on to the next enemy in front of it. It hits each enemy one time.
+      if (hit && s.past) {
+        s.past.push(hit.foe?.id ?? 0); if (hit.foe) this.hitFoe(hit.foe); else this.hitBoss(s);
+        const v = Math.hypot(s.vx, s.vy, s.vz);
+        let far = 16;
+        for (const t of this.targets()) {
+          const dx = t.at.x - s.x, dy = t.at.y - s.y, dz = t.at.z - s.z, l = Math.hypot(dx, dy, dz) || 1;
+          if (s.past.includes(t.foe?.id ?? 0) || l > far || (dx * s.vx + dy * s.vy + dz * s.vz) / (l * v) < 0.6) continue;
+          far = l; s.vx = (dx / l) * v; s.vy = (dy / l) * v; s.vz = (dz / l) * v;
+        }
+        return !out;
+      }
       if (s.kind === 'sting') { if (hit) { if (hit.foe) this.hitFoe(hit.foe); else this.hitBoss(s); return false; } if (out) this.burst('dust', s); return !out; }
       if (!hit && !out) return true;
       this.burst('honey', s); this.sfx('splat', s);

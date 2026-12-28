@@ -8,6 +8,7 @@ import type { World } from '../sim/world';
 import { CameraRig, FOV, hiveRoom, levelRoom, type Room } from './camera';
 import type { Body, Model, Pose, Scenery } from './contract';
 import { Effects } from './effects';
+import type { Extras } from './extras';
 import { makeBee, makeBody, makeBoss, makeFoe } from './models';
 import { makeBouncer, makeBox, makeDoor, makeFlower, makeLever, makePad, makePlate, makePost, makeRing, makeShot } from './props';
 import { floorUnder, OwnBee } from './own';
@@ -23,6 +24,8 @@ const outlines = (root: THREE.Object3D): THREE.Object3D[] => { const found: THRE
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly effects = new Effects();
+  /** Items, honey shapes, hats, and the corners of the hive. main.ts sets it before the first picture. */
+  extras: Extras | null = null;
   private camera = new THREE.PerspectiveCamera(FOV, 4 / 3, 0.06, 420);
   private scene = new THREE.Scene();
   private body: Body = makeBody();
@@ -79,10 +82,10 @@ export class Stage {
     this.scene.fog = new THREE.Fog(s.fog.color, s.fog.near, s.fog.far);
     this.scene.background = s.fog.color;
   }
-  /** Things that are only drawn when the bee is near: small things are hard to see from far away, but cost as much as near ones. */
+  /** Things that are only drawn when the bee is near: small things are hard to see from far away or stand behind the fog, but cost as much as near ones. */
   private near: { root: THREE.Object3D; far: number }[] = [];
-  private put<P extends Prop>(p: P, at: { x: number; y: number; z: number; yaw?: number }, far = 0): P {
-    if (far) this.near.push({ root: p.root, far });
+  private put<P extends Prop>(p: P, at: { x: number; y: number; z: number; yaw?: number }, far = 130): P {
+    this.near.push({ root: p.root, far });
     p.root.position.set(at.x, at.y, at.z); if (at.yaw) p.root.rotation.y = at.yaw; this.scene.add(p.root); return p; }
 
   showHive(hive: Hive): void {
@@ -94,6 +97,7 @@ export class Stage {
     this.every.push((time) => { pose.time = time; king.pose(pose); });
     for (let i = 0; i < 6; i++) {
       const bee = this.put(makeBee(i === 5 ? 'sleepy' : 'worker'), { x: 0, y: 0, z: 0 }), own: Pose = { ...pose, speed: 3 };
+      if (i < 5) this.extras?.dress(bee.root, i);
       this.every.push((time) => {
         const a = time * (0.16 + i * 0.03) * (i % 2 ? 1 : -1) + i * 1.3, r = 7 + (i % 3) * 2.6;
         bee.root.position.set(Math.cos(a) * r, 3.5 + (i % 4) * 1.5 + Math.sin(time * 1.3 + i) * 0.4, Math.sin(a) * r);
@@ -101,6 +105,7 @@ export class Stage {
         own.time = time + i; bee.pose(own);
       });
     }
+    this.extras?.showHive(this.scene, hive);
   }
   showWorld(w: World): void {
     this.clear();
@@ -121,17 +126,19 @@ export class Stage {
       } else { p.root.position.set(k.x, k.y, k.z); p.root.rotation.set(0, k.yaw, 0); p.root.scale.setScalar(1); }
       p.set({ held: k.held, near: !k.held && w.nearBox() === k }); }); }
     for (const s of w.switches) if (s.kind === 'plate') { const p = this.put(makePlate(), s); V.push(() => p.set({ on: s.on })); } else { const p = this.put(makeLever(), s); V.push((time) => p.set({ on: s.on, time })); }
-    for (const d of w.doors) { const s = w.slice(d.z), p = this.put(makeDoor(w.theme, s.half, Math.min(s.ceil - s.floor, 11)), { x: s.cx, y: s.floor, z: d.z }); V.push((time) => p.set({ open: d.open, need: d.need, time })); }
+    for (const d of w.doors) { const s = w.slice(d.z), p = this.put(makeDoor(w.theme, s.half, Math.min(s.ceil - s.floor, 11)), { x: s.cx, y: s.floor, z: d.z }, 215); V.push((time) => p.set({ open: d.open, need: d.need, time })); }
     for (const q of w.bouncers) { const p = this.put(makeBouncer(w.theme), q); V.push(() => p.set({ t: q.t })); }
     for (const r of w.rings) { const p = this.put(makeRing(), r, 85); V.push((time) => p.set({ used: r.used, time })); }
     for (const q of w.pads) { const p = this.put(makePad(w.theme, q.w, q.d), q); if (q.period) V.push(() => { p.root.position.x = q.x; }); }
     for (const q of w.posts) { const p = this.put(makePost(w.theme), q, 75); V.push((time) => p.set({ on: q.on, time })); }
     w.friends.forEach((f, i) => {
       const bee = this.put(makeBee(i % 4 === 3 ? 'sleepy' : 'worker'), f, 55), own: Pose = { state: 'wait', t: 0, time: 0, speed: 0, flash: 0 };
+      if (i % 4 !== 3) this.extras?.dress(bee.root, i);
       V.push((time) => { if (Math.abs(f.z - w.bee.z) > 60) return; bee.root.position.y = f.y + Math.sin(time * 1.8 + i) * 0.25; bee.root.rotation.y = Math.atan2(-(w.bee.x - f.x), -(w.bee.z - f.z)); own.time = time + i; bee.pose(own); });
     });
     for (const kind of ['bear', 'bat', 'baby'] as const) { const m = makeFoe(kind, w.theme); m.root.position.set(0, -50, 0); this.scene.add(m.root); this.ready.set(kind, m); }
     this.boss = { model: this.put(makeBoss(w.def.boss), w.arena.mid), x: w.arena.mid.x, z: w.arena.mid.z, speed: 0, lines: [] };
+    this.extras?.showWorld(this.scene, w);
   }
   /** Compiles all materials before the first picture, so that the game does not stop in the middle of a fight. */
   async warmUp(): Promise<void> {
@@ -145,6 +152,7 @@ export class Stage {
     // Draws both bodies once, so that their corners are on the graphics chip too. The right picture follows at once, so nobody sees this one.
     const b = (this.world ?? this.hive)!.bee, outside = this.rig.outside;
     this.frame(0);
+    this.own.wear(this.extras?.hat ?? 0);
     this.own.root.position.set(b.x, b.y, b.z);
     setSeeThrough(!outside); this.own.root.visible = !outside; this.body.root.visible = outside;
     this.renderer.render(this.scene, this.camera);
@@ -214,6 +222,7 @@ export class Stage {
     this.look(bee, dt, time);
     if (w) this.drawWorld(w, dt, time);
     else if (this.rig.outside) { this.shadows.setMatrixAt(0, this.m.makeScale(0.6, 1, 0.6).setPosition(bee.x, 0.05, bee.z)); this.shadows.count = 1; this.shadows.instanceMatrix.needsUpdate = true; } else this.shadows.count = 0;
+    this.extras?.frame({ world: w, hive: this.hive, bee: this.own.root.visible ? this.own : null, across: this.zoom.view === 'side', crowned: this.hive?.crowned ?? this.crowned }, time);
     // The light of the bee, the grass that bends, and the pieces that are near go with the bee, not with the camera.
     this.scenery!.update(time, this.rig.outside ? this.head : this.camera.position, this.zoom.view === 'behind' ? 5 : 0);
     this.effects.update(dt);
@@ -274,17 +283,18 @@ export class Stage {
     this.peek.x = this.peek.y = 0; this.head.set(b.x, b.y + T.eye, b.z);
     setSeeThrough(outside); this.body.root.visible = !outside; this.own.root.visible = outside && o.out > 0.4;
     if (outside) {
-      this.own.update(b, dt, time, { armed, crowned, happy: this.world?.phase === 'over', soft: this.zoom.view === 'side' });
+      this.own.wear(this.extras?.hat ?? 0);
+      this.own.update(b, dt, time, { armed, making: !!this.world?.ghost, crowned, happy: this.world?.phase === 'over', soft: this.zoom.view === 'side' });
       cam.position.set(o.x + (Math.random() - 0.5) * s, o.y + (Math.random() - 0.5) * s, o.z + (Math.random() - 0.5) * s);
       cam.rotation.set(o.pitch, o.yaw, this.roll * 0.5);
       this.wide += ((b.fast > 0 ? 8 : 0) - this.wide) * Math.min(1, dt * 5);
       if (Math.abs(cam.fov - o.fov - this.wide) > 0.01) { cam.fov = o.fov + this.wide; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld(); this.spot.set(b.x, b.y + 0.6, b.z); aimSeeThrough(0, this.spot, cam, 1.25);
       setClose(this.zoom.view === 'side' && this.world ? Math.max(1.25, this.spot.distanceTo(cam.position) * 0.62) : 1.25);
-      // From the side a flower or a tree can stand in front of the target too.
-      const t = this.zoom.view === 'side' ? this.target : null;
-      if (t) this.spot.set(t.at.x, t.at.y, t.at.z);
-      aimSeeThrough(1, this.spot, cam, t ? Math.min(1.6, t.r + 0.4) : 0);
+      // From the side a flower or a tree can stand in front of the target too, or in front of the place for a new shape.
+      const t = this.zoom.view === 'side' ? this.target : null, g = this.world?.ghost;
+      if (g) this.spot.set(g.x, g.y + (g.kind === 'step' ? 0 : 1), g.z); else if (t) this.spot.set(t.at.x, t.at.y, t.at.z);
+      aimSeeThrough(1, this.spot, cam, g ? 2 : t ? Math.min(1.6, t.r + 0.4) : 0);
       return;
     }
     cam.position.set(b.x + (Math.random() - 0.5) * s, b.y + T.eye + bob + (Math.random() - 0.5) * s, b.z + (Math.random() - 0.5) * s);

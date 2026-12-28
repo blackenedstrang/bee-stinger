@@ -136,6 +136,49 @@ test('the mouse of a PC: catch, turn, sting, honey, wheel, V, and Esc', async ({
   await page.context().close();
 });
 
+test('the right mouse button: a short click throws honey, and a held one opens the wheel', async ({ browser, baseURL }) => {
+  const page = await pc(browser, baseURL!);
+  await page.evaluate(() => { const b = (window as any).__bee, w = b.world(), x = w.slice(-72).cx; Object.assign(w.bee, { x, z: -72, y: w.ground(x, -72), yaw: 0, pitch: 0, vx: 0, vz: 0, honey: 100 }); });
+  await page.mouse.move(640, 300);
+  await page.mouse.click(640, 300);
+  await expect.poll(() => locked(page)).toBe(true);
+  await page.mouse.click(640, 300, { button: 'right', delay: 60 });
+  await expect.poll(async () => (await bee(page)).honey).toBeLessThan(99);
+  await page.evaluate(() => { (window as any).__bee.world().bee.honey = 100; });
+  const ghost = () => page.evaluate(() => (window as any).__bee.world().ghost?.kind ?? null), shapes = () => page.evaluate(() => (window as any).__bee.world().shapes.map((s: any) => s.kind).join());
+  const wheel = page.getByTestId('shape-wall');
+  await page.mouse.down({ button: 'right' });
+  await expect(wheel).toBeVisible();
+  const before = await bee(page);
+  await page.mouse.move(430, 320, { steps: 8 });
+  await expect.poll(ghost).toBe('wall');
+  await page.mouse.move(470, 90, { steps: 8 });
+  await expect.poll(ghost).toBe('step');
+  // The view stands still, and the wheel of the mouse does not move the camera.
+  await page.mouse.wheel(0, 300);
+  expect(await bee(page)).toMatchObject({ yaw: before.yaw, pitch: before.pitch });
+  expect(await view(page)).toBe('eyes');
+  await page.screenshot({ path: 'e2e/shots/view-pc-wheel.jpg', type: 'jpeg', quality: 80 });
+  await page.mouse.up({ button: 'right' });
+  await expect.poll(shapes).toBe('step');
+  await expect(wheel).toBeHidden();
+  await page.mouse.down({ button: 'right' });
+  await expect(wheel).toBeVisible();
+  await page.keyboard.press('3');
+  await expect.poll(ghost).toBe('bear');
+  await page.mouse.up({ button: 'right' });
+  await expect.poll(shapes).toBe('step,bear');
+  // The browser takes the mouse away while the wheel is open: nothing is made.
+  await page.mouse.down({ button: 'right' });
+  await expect(wheel).toBeVisible();
+  await page.keyboard.press('1');
+  await page.evaluate(() => document.exitPointerLock());
+  await expect(page.getByTestId('resume')).toBeVisible();
+  await page.mouse.up({ button: 'right' });
+  expect(await shapes()).toBe('step,bear');
+  await page.context().close();
+});
+
 test('while the player types a name, the letter V and a click do nothing else', async ({ browser, baseURL }) => {
   const ctx = await browser.newContext({ baseURL, viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
   const page = await ctx.newPage();

@@ -24,4 +24,7 @@ export const ICONS: Record<string, string> = {
     `${[[21, 21], [43, 21], [32, 32], [21, 43], [43, 43]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#e4472f"/>`).join('')}</g>`),
   ui_hive: svg(`<path d="M10 54 C8 28 20 8 32 8 C44 8 56 28 54 54 Z" fill="#f7b824" ${O}/><path d="M13 36 Q32 44 51 36 M17 23 Q32 30 47 23" fill="none" stroke="#c47a0e" stroke-width="4" stroke-linecap="round"/>` +
     `<ellipse cx="32" cy="48" rx="8" ry="7" fill="#5a3410" ${O}/>`),
+  // An eraser and a bin.
+  ui_eraser: svg(`<g transform="rotate(-38 32 32)"><rect x="8" y="20" width="48" height="24" rx="6" fill="#ff8fb4" ${O}/><path d="M32 20 H50 C54 20 56 22 56 26 V38 C56 42 54 44 50 44 H32 Z" fill="#8fd0ff" ${O}/></g>`),
+  ui_bin: svg(`<path d="M14 20 H50 L46 57 H18 Z" fill="#ff8a70" ${O}/><path d="M9 18 H55 M25 17 V10 H39 V17" fill="none" ${O}/><path d="M26 29 L27 48 M38 29 L37 48" fill="none" ${O}/>`),
 };
