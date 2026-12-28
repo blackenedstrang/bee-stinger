@@ -99,3 +99,25 @@ An endless round has three items and no chest. Items give no points, so the scor
 **Statue.** At the small table in the beehive, the player builds with honey blocks in 7 x 7 x 7 places and six colors. A tap puts a block, or takes one away with the eraser. A finger that slides turns the statue. The statue stays only on the device, as a text of 343 letters.
 
 **Buttons.** Each button is a thing of the game and moves: the stinger jabs, the wings beat, the pot shows how much honey is left, and the paw closes. A press makes the button flat at once and throws small drops. The buttons only change `transform` and `opacity`, and they stand still if the iPad asks for less motion.
+
+## Version 2.4: stronger bears, a first level in the beehive, and an open world
+
+**What the designer asked for.** The game should be harder, because the bears got tired and were easy to sting. The player did not find out how to build with honey. After a level the next one should start, without the way through the beehive. The first level should be the one in the beehive. And the endless mode should be an open world with different things, a little like Pokemon, but without missions: all animals become friends, and only the bears and bear-bats that steal honey are enemies.
+
+**Stronger enemies.** One sting from far away used to stop a bear before it came near. Now a far sting makes a standing bear furious, and it runs faster. A second sting, a sting from near, or a sting into a bear that sticks in honey stops it. Bears run in curves, hop two times in a row (three times on Hard), and rest for about half a second. There are more of them. A boss with half of its lives or less makes two attacks before it gets tired. The numbers are in `src/sim/tuning.ts`.
+
+**Build button.** The button with the honey bricks opens the wheel of shapes, and the wheel stays open for 7 seconds. A tap on a picture builds the shape, and a tap next to the pictures closes the wheel. The long press on the Honey button still works.
+
+**The way through the story.** The first level is The Beehive: baby bear-bats, no honey, and an open exit. In the code it has the number 11, so the saves, the hats, the server, and the older versions keep their numbers. `placeOf` in `src/core/save.ts` gives the number that the player sees. After each level the page with the stars shows the button "Next level", and after 6 seconds the next level starts by itself. "Fly home" leads to the beehive.
+
+**Open world.** It opens after the last level, like the endless mode before it. The rules are in `src/sim/wild.ts`.
+
+| Thing | What it does |
+|---|---|
+| Lands | Six wide lands: flowers, jungle, snow, autumn, night, moon. A gate leads to the next land, and another one back. A land always looks the same. After the sixth one they come again with other places |
+| Animals | Ten in each land, of eight kinds, and each one has a name. The bee stays near an animal for 1.5 seconds, or throws honey to it, and it is a friend. Bunnies, deer, and birds run away from a fast bee. A sting never hurts an animal |
+| Friends | The newest five come along, find honey, and jump at thieves. The others stay in their land. The friends stay only on this device |
+| Thieves | A bear or a bear-bat that hits the bee takes 15 honey and runs away. A sting brings it back. New thieves come after some time |
+| Lanterns | They fill the hearts. A bee without hearts wakes up at the last one |
+
+The list of the best bees now shows the points of the open world. One visit to a land counts at most 600 points, so the rules of the server did not change. The best scores of the endless mode stay in the list.
